@@ -1,0 +1,65 @@
+# IA context
+CLAUDE.md
+docs/superpowers/
+.claude/settings.local.json
+
+# Worktrees
+.worktrees/
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+*.egg
+*.egg-info/
+dist/
+build/
+.eggs/
+.venv/
+venv/
+env/
+.env
+.env.*
+
+# Jupyter
+.ipynb_checkpoints/
+*.ipynb_checkpoints
+
+# ML artifacts
+models/*.pt
+models/*.pkl
+models/*.pth
+models/*.json
+mlruns/
+mlartifacts/
+
+# Data: raw/processed versionados via DVC, não pelo git
+data/raw/*
+!data/raw/.gitkeep
+data/processed/
+
+# Cobertura de testes e cache
+.pytest_cache/
+.coverage
+htmlcov/
+.ruff_cache/
+.mypy_cache/
+
+# IDEs
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log
+logs/
+
+# Referências locais
+*.pdf
+*.db
