@@ -39,7 +39,11 @@ mlartifacts/
 # Data: raw/processed versionados via DVC, não pelo git
 data/raw/*
 !data/raw/.gitkeep
+!data/raw/*.dvc
 data/processed/
+
+# DVC remote local (demonstração — trocar por S3 é só config, sem mudança de código)
+.dvc-remote/
 
 # Cobertura de testes e cache
 .pytest_cache/

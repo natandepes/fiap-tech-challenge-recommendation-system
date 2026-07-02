@@ -13,6 +13,7 @@ dependencies = [
     "scikit-learn>=1.5",
     "mlflow>=3.0",
     "pydantic-settings>=2.4",
+    "dvc>=3.67.1",
 ]
 
 [project.optional-dependencies]
