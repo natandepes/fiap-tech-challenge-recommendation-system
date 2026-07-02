@@ -9,6 +9,10 @@ description = "Product recommendation system: FIAP PosTech Tech Challenge 2"
 requires-python = ">=3.12"
 dependencies = [
     "numpy>=1.26",
+    "torch>=2.3",
+    "scikit-learn>=1.5",
+    "mlflow>=3.0",
+    "pydantic-settings>=2.4",
 ]
 
 [project.optional-dependencies]
