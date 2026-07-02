@@ -1,6 +1,7 @@
 # IA context
 CLAUDE.md
 docs/superpowers/
+.superpowers/
 .claude/settings.local.json
 
 # Worktrees
