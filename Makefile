@@ -1,4 +1,4 @@
-.PHONY: install lint test
+.PHONY: install lint test validate
 
 install:
 	uv sync --extra dev
@@ -9,3 +9,6 @@ lint:
 
 test:
 	uv run pytest tests/ -v
+
+validate:
+	uv run python scripts/validate_env.py
