@@ -17,6 +17,8 @@ class Settings(BaseSettings):
         data_dir: Directory containing raw and processed datasets.
         random_seed: Seed used to make torch/numpy/sklearn runs reproducible.
         log_level: Logging level for the `reco_system` package (e.g. "INFO").
+        mlflow_tracking_uri: MLflow tracking server URI (file store by default,
+            overridden to the compose service URL when running in Docker).
     """
 
     model_config = SettingsConfigDict(env_prefix="RECO_", env_file=".env")
@@ -25,3 +27,4 @@ class Settings(BaseSettings):
     data_dir: Path = Path("data")
     random_seed: int = 42
     log_level: str = "INFO"
+    mlflow_tracking_uri: str = "file:./mlruns"

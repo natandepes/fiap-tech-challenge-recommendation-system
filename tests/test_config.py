@@ -34,3 +34,19 @@ def test_settings_ignores_unprefixed_env_var(monkeypatch) -> None:
     settings = Settings(_env_file=None)
 
     assert settings.random_seed == 42
+
+
+def test_settings_default_mlflow_tracking_uri(monkeypatch) -> None:
+    monkeypatch.delenv("RECO_MLFLOW_TRACKING_URI", raising=False)
+
+    settings = Settings(_env_file=None)
+
+    assert settings.mlflow_tracking_uri == "file:./mlruns"
+
+
+def test_settings_reads_mlflow_tracking_uri_env_var(monkeypatch) -> None:
+    monkeypatch.setenv("RECO_MLFLOW_TRACKING_URI", "http://mlflow:5000")
+
+    settings = Settings(_env_file=None)
+
+    assert settings.mlflow_tracking_uri == "http://mlflow:5000"
