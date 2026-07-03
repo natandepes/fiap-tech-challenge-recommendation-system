@@ -13,7 +13,6 @@ from reco_system.tracking.mlflow_utils import (
 def test_start_run_and_log_params_writes_to_local_tracking_store(
     tmp_path, monkeypatch
 ) -> None:
-    monkeypatch.setenv("MLFLOW_ALLOW_FILE_STORE", "true")
     monkeypatch.setenv("RECO_MLFLOW_TRACKING_URI", f"file://{tmp_path}")
 
     run_id = start_run("test-run")
@@ -28,7 +27,6 @@ def test_start_run_and_log_params_writes_to_local_tracking_store(
 
 
 def test_resume_run_continues_logging_to_the_same_run(tmp_path, monkeypatch) -> None:
-    monkeypatch.setenv("MLFLOW_ALLOW_FILE_STORE", "true")
     monkeypatch.setenv("RECO_MLFLOW_TRACKING_URI", f"file://{tmp_path}")
 
     run_id = start_run("test-run")

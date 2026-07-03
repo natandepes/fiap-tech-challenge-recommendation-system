@@ -1,5 +1,6 @@
 """Thin wrappers over the MLflow tracking API, driven by Settings."""
 
+import os
 from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
@@ -20,6 +21,7 @@ def start_run(run_name: str) -> str:
     Returns:
         The started run's `run_id`.
     """
+    os.environ.setdefault("MLFLOW_ALLOW_FILE_STORE", "true")
     mlflow.set_tracking_uri(Settings().mlflow_tracking_uri)
     mlflow.set_experiment(EXPERIMENT_NAME)
     run = mlflow.start_run(run_name=run_name)
@@ -35,6 +37,7 @@ def resume_run(run_id: str) -> Iterator[None]:
     Args:
         run_id: The `run_id` of a previously started run.
     """
+    os.environ.setdefault("MLFLOW_ALLOW_FILE_STORE", "true")
     mlflow.set_tracking_uri(Settings().mlflow_tracking_uri)
     with mlflow.start_run(run_id=run_id):
         yield
