@@ -1,1 +1,1 @@
-"""MLflow tracking integration — implemented in Etapa 3."""
+"""MLflow tracking integration: start/resume run, log params/metrics/artifacts."""
