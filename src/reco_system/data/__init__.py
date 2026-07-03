@@ -1,1 +1,1 @@
-"""Dataset ingestion and splitting — implemented in Etapa 3."""
+"""Dataset ingestion and splitting of MovieLens ratings."""
