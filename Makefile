@@ -1,4 +1,4 @@
-.PHONY: install lint test validate
+.PHONY: install lint test validate train dvc-repro
 
 install:
 	uv sync --extra dev
@@ -12,3 +12,9 @@ test:
 
 validate:
 	uv run python scripts/validate_env.py
+
+train:
+	uv run python scripts/download_dataset.py && uv run dvc repro
+
+dvc-repro:
+	uv run dvc repro
