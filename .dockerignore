@@ -1,0 +1,11 @@
+.git
+.venv
+notebooks/
+docs/
+data/processed/
+models/
+mlruns/
+__pycache__/
+.pytest_cache/
+.ruff_cache/
+.dvc/cache/
