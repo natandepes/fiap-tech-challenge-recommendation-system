@@ -1,0 +1,53 @@
+stages:
+  preprocess:
+    cmd: uv run python scripts/preprocess_stage.py
+    deps:
+      - data/raw/ml-latest-small/ratings.csv
+      - src/reco_system/data/
+      - scripts/preprocess_stage.py
+    params:
+      - configs/preprocess.yaml:
+          - test_size
+          - seed
+    outs:
+      - data/processed/train.csv
+      - data/processed/test.csv
+
+  feature_eng:
+    cmd: uv run python scripts/feature_eng_stage.py
+    deps:
+      - data/processed/train.csv
+      - data/processed/test.csv
+      - src/reco_system/features/
+      - scripts/feature_eng_stage.py
+    outs:
+      - data/processed/train_encoded.npz
+      - data/processed/test_encoded.npz
+      - models/encoders.pkl
+
+  train:
+    cmd: uv run python scripts/train_stage.py
+    deps:
+      - data/processed/train_encoded.npz
+      - src/reco_system/models/
+      - src/reco_system/tracking/
+      - scripts/train_stage.py
+    params:
+      - configs/train.yaml:
+          - model_name
+          - seed
+    outs:
+      - models/model.pkl
+      - models/mlflow_run_id.txt
+
+  evaluate:
+    cmd: uv run python scripts/evaluate_stage.py
+    deps:
+      - data/processed/test_encoded.npz
+      - models/model.pkl
+      - models/mlflow_run_id.txt
+      - src/reco_system/evaluation/
+      - scripts/evaluate_stage.py
+    metrics:
+      - metrics.json:
+          cache: false
