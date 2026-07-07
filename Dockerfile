@@ -34,6 +34,7 @@ COPY data/raw/ml-latest-small.dvc ./data/raw/ml-latest-small.dvc
 COPY data/raw/ml-latest-small/ ./data/raw/ml-latest-small/
 
 RUN mkdir -p /mlflow-data && chown appuser:appuser /mlflow-data
+RUN chown -R appuser:appuser /app
 
 ENV PATH="/app/.venv/bin:$PATH"
 
