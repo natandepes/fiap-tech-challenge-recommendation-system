@@ -24,17 +24,17 @@ RUN useradd -u 1000 -m appuser
 
 WORKDIR /app
 
-COPY --from=builder /app/.venv /app/.venv
-COPY src/ ./src/
-COPY scripts/ ./scripts/
-COPY configs/ ./configs/
-COPY dvc.yaml ./dvc.yaml
-COPY .dvc/ ./.dvc/
-COPY data/raw/ml-latest-small.dvc ./data/raw/ml-latest-small.dvc
-COPY data/raw/ml-latest-small/ ./data/raw/ml-latest-small/
+COPY --chown=appuser:appuser --from=builder /app/.venv /app/.venv
+COPY --chown=appuser:appuser src/ ./src/
+COPY --chown=appuser:appuser scripts/ ./scripts/
+COPY --chown=appuser:appuser configs/ ./configs/
+COPY --chown=appuser:appuser dvc.yaml ./dvc.yaml
+COPY --chown=appuser:appuser .dvc/ ./.dvc/
+COPY --chown=appuser:appuser data/raw/ml-latest-small.dvc ./data/raw/ml-latest-small.dvc
+COPY --chown=appuser:appuser data/raw/ml-latest-small/ ./data/raw/ml-latest-small/
 
-RUN mkdir -p /mlflow-data && chown appuser:appuser /mlflow-data
-RUN chown -R appuser:appuser /app
+RUN mkdir -p /mlflow-data data/processed models \
+    && chown appuser:appuser /mlflow-data data/processed models
 
 ENV PATH="/app/.venv/bin:$PATH"
 
