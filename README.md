@@ -58,8 +58,46 @@ Após qualquer `dvc repro`, commitar `dvc.lock` — é o que garante que outra
 pessoa clonando o repo consiga auditar/reproduzir o mesmo pipeline sem
 precisar rodar `dvc repro` de novo para saber o que foi executado.
 
+### Via Docker
+
+Pré-requisito: `data/raw/ml-latest-small/` precisa existir no host **antes**
+do build (o `Dockerfile` copia esse diretório direto para a imagem):
+
+```bash
+uv run python scripts/download_dataset.py   # ou: uv run dvc pull, se o remote já tiver o dataset
+```
+
+Depois, suba o pipeline via compose (não use `docker compose up --build`
+direto — use `make docker-train`):
+
+```bash
+make docker-train
+```
+
+Isso sobe o serviço `mlflow` (`http://localhost:5000`) e roda `dvc repro`
+dentro do serviço `train`, aguardando o `mlflow` ficar saudável antes de
+começar. `models/` e `data/processed/` são bind mounts diretos no
+`docker-compose.yml` — os resultados aparecem no host automaticamente. Já
+`dvc.lock` e `metrics.json` **não** são bind-mounted como arquivos
+individuais (um bind mount de arquivo único não pode ser substituído pelo
+padrão delete-and-recreate que o DVC usa para escrever outputs rastreados —
+uma limitação conhecida do Docker/Linux). Por isso o target `docker-train`
+do `Makefile` roda o compose até o serviço `train` sair
+(`--abort-on-container-exit --exit-code-from train`) e, na sequência, faz
+`docker cp` de `dvc.lock` e `metrics.json` de dentro do container `train`
+já encerrado para o host. MLflow UI em `http://localhost:5000`.
+
+Se o UID do seu usuário no host (`id -u`) for diferente de `1000`, exporte
+`UID`/`GID` e adicione `user: "${UID}:${GID}"` ao serviço `train` no
+`docker-compose.yml` para evitar `Permission denied` nos bind mounts.
+
+Embutir `data/raw/ml-latest-small/` direto na imagem é um atalho de ambiente
+de demonstração local (evita credenciais de rede/remote dentro do
+container) — em produção, o runtime faria `dvc pull` a partir de um remote
+real (S3 ou equivalente) em vez de embarcar o dataset na imagem.
+
 ## Status
 
-Em desenvolvimento — Etapa 3 (containerização e versionamento) em andamento:
+Em desenvolvimento — Etapa 3 (containerização e versionamento) concluída:
 pipeline DVC (`preprocess → feature_eng → train → evaluate`) com tracking
-MLflow concluído; Docker ainda pendente. Etapas 1 e 2 concluídas.
+MLflow e execução via Docker Compose. Etapas 1 e 2 concluídas.
