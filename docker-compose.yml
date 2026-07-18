@@ -1,0 +1,38 @@
+services:
+  mlflow:
+    build: .
+    command:
+      - mlflow
+      - server
+      - --host
+      - 0.0.0.0
+      - --backend-store-uri
+      - sqlite:////mlflow-data/mlflow.db
+      - --default-artifact-root
+      - /mlflow-data/artifacts
+      - --allowed-hosts
+      - "mlflow,mlflow:5000,localhost,localhost:5000"
+    ports:
+      - "5000:5000"
+    volumes:
+      - mlflow-data:/mlflow-data
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:5000/health"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  train:
+    build: .
+    depends_on:
+      mlflow:
+        condition: service_healthy
+    env_file: .env
+    environment:
+      RECO_MLFLOW_TRACKING_URI: http://mlflow:5000
+    volumes:
+      - ./models:/app/models
+      - ./data/processed:/app/data/processed
+
+volumes:
+  mlflow-data:
