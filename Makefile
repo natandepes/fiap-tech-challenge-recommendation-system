@@ -22,5 +22,6 @@ dvc-repro:
 docker-train:
 	mkdir -p models data/processed
 	docker compose up --build --abort-on-container-exit --exit-code-from train
-	docker cp $$(docker compose ps -aq train):/app/dvc.lock ./dvc.lock
-	docker cp $$(docker compose ps -aq train):/app/metrics.json ./metrics.json
+	train_cid=$$(docker compose ps -aq train); \
+	docker cp $$train_cid:/app/dvc.lock ./dvc.lock; \
+	docker cp $$train_cid:/app/metrics.json ./metrics.json
