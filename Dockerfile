@@ -41,6 +41,7 @@ RUN mkdir -p /mlflow-data data/processed models \
     && chown appuser:appuser /mlflow-data data/processed models
 
 ENV PATH="/app/.venv/bin:$PATH"
+ENV PYTHONDONTWRITEBYTECODE=1
 
 RUN dvc config core.no_scm true
 

@@ -89,7 +89,14 @@ já encerrado para o host. MLflow UI em `http://localhost:5000`.
 
 Se o UID do seu usuário no host (`id -u`) for diferente de `1000`, exporte
 `UID`/`GID` e adicione `user: "${UID}:${GID}"` ao serviço `train` no
-`docker-compose.yml` para evitar `Permission denied` nos bind mounts.
+`docker-compose.yml` para evitar `Permission denied` nos bind mounts de
+`models/` e `data/processed/`. Essa troca **não** cobre gravações do DVC
+dentro do próprio `/app` da imagem (`dvc.lock`, `.dvc/cache/`, que
+continuam pertencendo ao UID `1000` embutido na imagem) — para um host com
+UID diferente funcionar de ponta a ponta seria necessário rebuildar a
+imagem com esse UID como build-arg, fora do escopo deste ambiente de
+demonstração local (onde o UID `1000` já é o padrão do primeiro usuário
+Linux ou é irrelevante no Docker Desktop macOS/Windows).
 
 Embutir `data/raw/ml-latest-small/` direto na imagem é um atalho de ambiente
 de demonstração local (evita credenciais de rede/remote dentro do

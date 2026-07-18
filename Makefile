@@ -23,5 +23,6 @@ docker-train:
 	mkdir -p models data/processed
 	docker compose up --build --abort-on-container-exit --exit-code-from train
 	train_cid=$$(docker compose ps -aq train); \
-	docker cp $$train_cid:/app/dvc.lock ./dvc.lock; \
+	docker cp $$train_cid:/app/dvc.lock ./dvc.lock && \
 	docker cp $$train_cid:/app/metrics.json ./metrics.json
+	docker compose down
