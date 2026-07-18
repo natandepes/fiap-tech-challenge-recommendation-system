@@ -20,9 +20,13 @@ RUN apt-get update \
     && apt-get clean \
     && rm -rf /var/lib/apt/lists/*
 
+RUN pip install --no-cache-dir uv
+
 RUN useradd -u 1000 -m appuser
 
 WORKDIR /app
+
+RUN chown appuser:appuser /app
 
 COPY --chown=appuser:appuser --from=builder /app/.venv /app/.venv
 COPY --chown=appuser:appuser src/ ./src/
@@ -37,6 +41,8 @@ RUN mkdir -p /mlflow-data data/processed models \
     && chown appuser:appuser /mlflow-data data/processed models
 
 ENV PATH="/app/.venv/bin:$PATH"
+
+RUN dvc config core.no_scm true
 
 USER appuser
 
