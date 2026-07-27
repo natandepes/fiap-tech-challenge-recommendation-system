@@ -48,3 +48,21 @@ class MinMaxRatingScaler(PreprocessingStrategy):
             raise RuntimeError("MinMaxRatingScaler.transform called before fit")
         value_range = self._max_value - self._min_value
         return (data - self._min_value) / value_range
+
+    def inverse_transform(self, data: np.ndarray) -> np.ndarray:
+        """Reverses `transform`, mapping [0, 1] values to the original scale.
+
+        Args:
+            data: 1-D array of scaled values in [0, 1].
+
+        Returns:
+            Array of values in the original rating scale, same shape as
+            `data`.
+
+        Raises:
+            RuntimeError: If called before `fit`.
+        """
+        if self._min_value is None or self._max_value is None:
+            raise RuntimeError("MinMaxRatingScaler.inverse_transform called before fit")
+        value_range = self._max_value - self._min_value
+        return data * value_range + self._min_value
