@@ -6,6 +6,7 @@ Run with: uv run python scripts/train_stage.py
 import logging
 import pickle
 import random
+from pathlib import Path
 
 import mlflow
 import numpy as np
@@ -39,6 +40,51 @@ def _load_train_fold(model_name: str, config: dict, data: np.lib.npyio.NpzFile):
     return train_u, train_i, train_r, (val_u, val_i, val_r)
 
 
+def _load_encoders(settings: Settings) -> tuple[Path, object]:
+    """Loads the fitted encoders pickled by the `feature_eng` stage.
+
+    Args:
+        settings: App settings, for locating `models_dir`.
+
+    Returns:
+        Tuple of `(encoders_path, encoders)`.
+    """
+    encoders_path = settings.models_dir / "encoders.pkl"
+    with open(encoders_path, "rb") as encoders_file:
+        encoders = pickle.load(encoders_file)
+    return encoders_path, encoders
+
+
+def _persist_model(settings: Settings, model: object) -> Path:
+    """Pickles the fitted model to `models/model.pkl`.
+
+    Args:
+        settings: App settings, for locating `models_dir`.
+        model: The fitted model to persist.
+
+    Returns:
+        Path to the written pickle file.
+    """
+    settings.models_dir.mkdir(parents=True, exist_ok=True)
+    model_path = settings.models_dir / "model.pkl"
+    with open(model_path, "wb") as model_file:
+        pickle.dump(model, model_file)
+    return model_path
+
+
+def _log_training_history(history: dict) -> None:
+    """Logs per-epoch train/val loss as an MLflow step series.
+
+    Args:
+        history: `EmbeddingMFModel.training_history` dict.
+    """
+    for epoch, train_loss in enumerate(history["train_loss"]):
+        epoch_metrics = {"train_loss": train_loss}
+        if history["val_loss"]:
+            epoch_metrics["val_loss"] = history["val_loss"][epoch]
+        log_metrics(epoch_metrics, step=epoch)
+
+
 def _log_embedding_run(model, encoders_path, train_user_ids, train_item_ids) -> None:
     example = {"user_idx": train_user_ids[:5], "item_idx": train_item_ids[:5]}
     signature = infer_signature(example, model.predict(*example.values()))
@@ -51,11 +97,7 @@ def _log_embedding_run(model, encoders_path, train_user_ids, train_item_ids) -> 
     )
     log_artifact(encoders_path, artifact_path="encoders")
     history = model.training_history
-    for epoch, train_loss in enumerate(history["train_loss"]):
-        epoch_metrics = {"train_loss": train_loss}
-        if history["val_loss"]:
-            epoch_metrics["val_loss"] = history["val_loss"][epoch]
-        log_metrics(epoch_metrics, step=epoch)
+    _log_training_history(history)
     log_params(
         {
             "best_epoch": history["best_epoch"],
@@ -65,48 +107,136 @@ def _log_embedding_run(model, encoders_path, train_user_ids, train_item_ids) -> 
     )
 
 
-def main() -> None:
-    """Fits the configured model on encoded train data and logs it to MLflow."""
-    settings = Settings()
-    with open("configs/train.yaml") as config_file:
-        config = yaml.safe_load(config_file)
-    model_name, seed = config["model_name"], config["seed"]
+def _build_fit_kwargs(val_data: tuple | None) -> dict:
+    """Maps the optional validation fold to `model.fit()` kwargs.
 
+    Args:
+        val_data: `(val_user_ids, val_item_ids, val_ratings)` or `None`.
+
+    Returns:
+        Empty dict if there is no validation fold, else the `val_*` kwargs.
+    """
+    if val_data is None:
+        return {}
+    return {
+        "val_user_ids": val_data[0],
+        "val_item_ids": val_data[1],
+        "val_ratings": val_data[2],
+    }
+
+
+def _load_config() -> dict:
+    """Reads and parses `configs/train.yaml`."""
+    with open("configs/train.yaml") as config_file:
+        return yaml.safe_load(config_file)
+
+
+def _seed_everything(seed: int) -> None:
+    """Seeds the RNGs used by data shuffling/splitting for reproducibility."""
     np.random.seed(seed)
     random.seed(seed)
 
-    data = np.load(settings.data_dir / "processed" / "train_encoded.npz")
-    encoders_path = settings.models_dir / "encoders.pkl"
-    with open(encoders_path, "rb") as encoders_file:
-        encoders = pickle.load(encoders_file)
 
+def _prepare_training_data(settings: Settings, model_name: str, config: dict) -> tuple:
+    """Loads encoded train data, encoders, and the train/val fold + fit kwargs.
+
+    Args:
+        settings: App settings, for locating `data_dir`/`models_dir`.
+        model_name: One of the 4 registered model names.
+        config: Parsed `configs/train.yaml`.
+
+    Returns:
+        Tuple `(train_data, fit_kwargs, encoders_path, encoders)`, where
+        `train_data` is `(train_user_ids, train_item_ids, train_ratings)`.
+    """
+    data = np.load(settings.data_dir / "processed" / "train_encoded.npz")
+    encoders_path, encoders = _load_encoders(settings)
     train_user, train_item, train_rating, val_data = _load_train_fold(
         model_name, config, data
     )
-    fit_kwargs = {}
-    if val_data is not None:
-        fit_kwargs = {
-            "val_user_ids": val_data[0],
-            "val_item_ids": val_data[1],
-            "val_ratings": val_data[2],
-        }
+    fit_kwargs = _build_fit_kwargs(val_data)
+    train_data = (train_user, train_item, train_rating)
+    return train_data, fit_kwargs, encoders_path, encoders
 
+
+def _fit_model(
+    model_name: str,
+    config: dict,
+    encoders: object,
+    train_data: tuple[np.ndarray, np.ndarray, np.ndarray],
+    fit_kwargs: dict,
+) -> tuple[object, dict]:
+    """Builds and fits the configured model.
+
+    Args:
+        model_name: One of the 4 registered model names.
+        config: Parsed `configs/train.yaml`.
+        encoders: Fitted encoders, for embedding-table sizing.
+        train_data: `(train_user_ids, train_item_ids, train_ratings)`.
+        fit_kwargs: Extra `model.fit()` kwargs (e.g. the validation fold).
+
+    Returns:
+        Tuple `(fitted_model, model_kwargs)`.
+    """
     model_kwargs = build_model_kwargs(model_name, config, encoders)
     model = ModelFactory.create(model_name, **model_kwargs)
-    model.fit(train_user, train_item, train_rating, **fit_kwargs)
+    model.fit(*train_data, **fit_kwargs)
+    return model, model_kwargs
 
-    settings.models_dir.mkdir(parents=True, exist_ok=True)
-    model_path = settings.models_dir / "model.pkl"
-    with open(model_path, "wb") as model_file:
-        pickle.dump(model, model_file)
 
+def _log_run(
+    settings: Settings,
+    model_name: str,
+    seed: int,
+    model_kwargs: dict,
+    model: object,
+    paths: tuple[Path, Path],
+    train_data: tuple[np.ndarray, np.ndarray, np.ndarray],
+) -> str:
+    """Starts an MLflow run and logs params/artifacts for the fitted model.
+
+    Args:
+        settings: App settings, for locating `models_dir`.
+        model_name: One of the 4 registered model names.
+        seed: The RNG seed used for this run.
+        model_kwargs: Kwargs the model was constructed with.
+        model: The fitted model.
+        paths: `(model_path, encoders_path)`.
+        train_data: `(train_user_ids, train_item_ids, train_ratings)`, for
+            the embedding input example.
+
+    Returns:
+        The started run's `run_id`.
+    """
+    model_path, encoders_path = paths
     run_id = start_run("train")
     log_params({"model_name": model_name, "seed": seed, **model_kwargs})
     log_artifact(model_path)
     if model_name == "embedding":
-        _log_embedding_run(model, encoders_path, train_user, train_item)
+        _log_embedding_run(model, encoders_path, *train_data[:2])
     (settings.models_dir / "mlflow_run_id.txt").write_text(run_id)
+    return run_id
 
+
+def main() -> None:
+    """Fits the configured model on encoded train data and logs it to MLflow."""
+    settings = Settings()
+    config = _load_config()
+    model_name, seed = config["model_name"], config["seed"]
+    _seed_everything(seed)
+
+    train_data, fit_kwargs, encoders_path, encoders = _prepare_training_data(
+        settings, model_name, config
+    )
+    model, model_kwargs = _fit_model(
+        model_name, config, encoders, train_data, fit_kwargs
+    )
+    model_path = _persist_model(settings, model)
+    paths = (model_path, encoders_path)
+
+    run_id = _log_run(
+        settings, model_name, seed, model_kwargs, model, paths, train_data
+    )
     logger.info("Trained %s (seed=%d), mlflow run_id=%s", model_name, seed, run_id)
 
 
