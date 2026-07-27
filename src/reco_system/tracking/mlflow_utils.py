@@ -52,19 +52,23 @@ def log_params(params: dict) -> None:
     mlflow.log_params(params)
 
 
-def log_metrics(metrics: dict) -> None:
+def log_metrics(metrics: dict, step: int | None = None) -> None:
     """Log metrics to the currently active MLflow run.
 
     Args:
         metrics: Mapping of metric name to numeric value.
+        step: Optional step index (e.g. training epoch) to associate with
+            these metrics, enabling a per-step series in the MLflow UI.
     """
-    mlflow.log_metrics(metrics)
+    mlflow.log_metrics(metrics, step=step)
 
 
-def log_artifact(path: Path) -> None:
+def log_artifact(path: Path, artifact_path: str | None = None) -> None:
     """Log a file as an artifact of the currently active MLflow run.
 
     Args:
         path: Path to the file to upload.
+        artifact_path: Optional destination subdirectory within the run's
+            artifact store (e.g. "encoders").
     """
-    mlflow.log_artifact(str(path))
+    mlflow.log_artifact(str(path), artifact_path=artifact_path)
