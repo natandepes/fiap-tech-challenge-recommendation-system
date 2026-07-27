@@ -1,20 +1,29 @@
 """Factory for creating recommendation models by name."""
 
+from reco_system.features.pipeline import FittedEncoders
 from reco_system.models.base import RecommenderModel
-from reco_system.models.baselines import PopularityModel, RandomModel
+from reco_system.models.baselines import NMFModel, PopularityModel, RandomModel
+from reco_system.models.embedding import EmbeddingMFModel
 
 
 class ModelFactory:
     """Creates RecommenderModel instances from a string name.
 
     New model types are added via `register()` instead of editing this
-    class, so later stages (e.g. an embedding-based PyTorch model in Etapa 4)
-    extend the factory without modifying its existing code.
+    class, so later stages extend the factory without modifying its
+    existing code — `svd_nmf`/`embedding` themselves are registered below
+    via explicit import + dict entry (not `register()`), so that
+    `ModelFactory.create(...)` works from the mere `from
+    reco_system.models.factory import ModelFactory` import that
+    `train_stage.py` uses, without requiring a side-effecting import of
+    the concrete model modules.
     """
 
     _registry: dict[str, type[RecommenderModel]] = {
         "popularity": PopularityModel,
         "random": RandomModel,
+        "svd_nmf": NMFModel,
+        "embedding": EmbeddingMFModel,
     }
 
     @classmethod
@@ -45,3 +54,39 @@ class ModelFactory:
             model_cls: A RecommenderModel subclass (not an instance).
         """
         cls._registry[name] = model_cls
+
+
+def build_model_kwargs(model_name: str, config: dict, encoders: FittedEncoders) -> dict:
+    """Maps `model_name` to the kwargs its constructor expects.
+
+    Args:
+        model_name: One of "popularity", "random", "svd_nmf", "embedding".
+        config: Parsed `configs/train.yaml` (all fields for all models).
+        encoders: Fitted encoders, for embedding-table sizing via
+            `known_indices()`.
+
+    Returns:
+        Dict of kwargs ready to pass as `ModelFactory.create(model_name,
+        **kwargs)`.
+
+    Raises:
+        ValueError: If `model_name` is not one of the 4 known names.
+    """
+    if model_name == "popularity":
+        return {}
+    if model_name == "random":
+        return {"seed": config["seed"]}
+    if model_name == "svd_nmf":
+        return {"n_components": config["n_components"], "seed": config["seed"]}
+    if model_name == "embedding":
+        return {
+            "num_users": len(encoders.user_encoder.known_indices()),
+            "num_items": len(encoders.item_encoder.known_indices()),
+            "embedding_dim": config["embedding_dim"],
+            "epochs": config["epochs"],
+            "batch_size": config["batch_size"],
+            "learning_rate": config["learning_rate"],
+            "patience": config["patience"],
+            "seed": config["seed"],
+        }
+    raise ValueError(f"Unknown model_name '{model_name}'")

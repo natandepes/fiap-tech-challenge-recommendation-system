@@ -6,7 +6,7 @@ import pytest
 from reco_system.models.base import RecommenderModel
 from reco_system.models.baselines import NMFModel, PopularityModel, RandomModel
 from reco_system.models.embedding import EmbeddingMFModel
-from reco_system.models.factory import ModelFactory
+from reco_system.models.factory import ModelFactory, build_model_kwargs
 
 
 def _encoded_ratings(n: int = 200, num_users: int = 10, num_items: int = 15):
@@ -203,3 +203,76 @@ def test_nmf_model_is_deterministic_with_same_seed() -> None:
     np.testing.assert_allclose(
         model_a.predict(user_ids, item_ids), model_b.predict(user_ids, item_ids)
     )
+
+
+def test_factory_creates_svd_nmf_model() -> None:
+    model = ModelFactory.create("svd_nmf", n_components=5, seed=1)
+
+    assert type(model).__name__ == "NMFModel"
+
+
+def test_factory_creates_embedding_model() -> None:
+    model = ModelFactory.create("embedding", num_users=5, num_items=5, epochs=1)
+
+    assert type(model).__name__ == "EmbeddingMFModel"
+
+
+class _FakeEncoder:
+    def __init__(self, n: int) -> None:
+        self._n = n
+
+    def known_indices(self):
+        return np.arange(self._n)
+
+
+class _FakeEncoders:
+    def __init__(self, n_users: int, n_items: int) -> None:
+        self.user_encoder = _FakeEncoder(n_users)
+        self.item_encoder = _FakeEncoder(n_items)
+
+
+@pytest.mark.parametrize(
+    ("model_name", "config", "expected"),
+    [
+        ("popularity", {"seed": 42}, {}),
+        ("random", {"seed": 42}, {"seed": 42}),
+        (
+            "svd_nmf",
+            {"seed": 42, "n_components": 10},
+            {"n_components": 10, "seed": 42},
+        ),
+    ],
+)
+def test_build_model_kwargs_non_embedding_cases(model_name, config, expected) -> None:
+    encoders = _FakeEncoders(n_users=3, n_items=4)
+
+    kwargs = build_model_kwargs(model_name, config, encoders)
+
+    assert kwargs == expected
+    ModelFactory.create(model_name, **kwargs)
+
+
+def test_build_model_kwargs_embedding_case() -> None:
+    encoders = _FakeEncoders(n_users=3, n_items=4)
+    config = {
+        "seed": 42,
+        "embedding_dim": 8,
+        "epochs": 1,
+        "batch_size": 16,
+        "learning_rate": 0.01,
+        "patience": 2,
+    }
+
+    kwargs = build_model_kwargs("embedding", config, encoders)
+
+    assert kwargs == {
+        "num_users": 3,
+        "num_items": 4,
+        "embedding_dim": 8,
+        "epochs": 1,
+        "batch_size": 16,
+        "learning_rate": 0.01,
+        "patience": 2,
+        "seed": 42,
+    }
+    ModelFactory.create("embedding", **kwargs)
