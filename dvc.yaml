@@ -29,13 +29,22 @@ stages:
     cmd: uv run python scripts/train_stage.py
     deps:
       - data/processed/train_encoded.npz
+      - models/encoders.pkl
       - src/reco_system/models/
+      - src/reco_system/training/
       - src/reco_system/tracking/
       - scripts/train_stage.py
     params:
       - configs/train.yaml:
           - model_name
           - seed
+          - embedding_dim
+          - epochs
+          - batch_size
+          - learning_rate
+          - patience
+          - val_fraction
+          - n_components
     outs:
       - models/model.pkl
       - models/mlflow_run_id.txt

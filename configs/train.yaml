@@ -1,2 +1,9 @@
 model_name: popularity
 seed: 42
+embedding_dim: 32
+epochs: 50
+batch_size: 256
+learning_rate: 0.001
+patience: 5
+val_fraction: 0.15
+n_components: 20
