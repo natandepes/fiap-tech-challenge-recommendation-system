@@ -52,11 +52,19 @@ stages:
   evaluate:
     cmd: uv run python scripts/evaluate_stage.py
     deps:
+      - data/processed/train_encoded.npz
       - data/processed/test_encoded.npz
       - models/model.pkl
+      - models/encoders.pkl
       - models/mlflow_run_id.txt
       - src/reco_system/evaluation/
+      - src/reco_system/features/
       - scripts/evaluate_stage.py
+    params:
+      - configs/evaluate.yaml:
+          - k
+          - n_negatives
+          - seed
     metrics:
       - metrics.json:
           cache: false
