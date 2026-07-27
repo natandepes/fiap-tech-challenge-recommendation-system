@@ -1,4 +1,4 @@
-.PHONY: install lint test validate train dvc-repro docker-train
+.PHONY: install lint test validate train dvc-repro docker-train promote
 
 install:
 	uv sync --extra dev
@@ -26,3 +26,6 @@ docker-train:
 	docker cp $$train_cid:/app/dvc.lock ./dvc.lock && \
 	docker cp $$train_cid:/app/metrics.json ./metrics.json
 	docker compose down
+
+promote:
+	uv run python scripts/promote_model.py
