@@ -19,6 +19,12 @@ class RecommenderModel(ABC):
     ) -> Self:
         """Fit the model on interaction data.
 
+        Subclasses may accept additional keyword-only parameters with a
+        default of `None` (e.g. `EmbeddingMFModel` accepts `val_user_ids`/
+        `val_item_ids`/`val_ratings` to enable early stopping) — this base
+        signature is the contract every caller can rely on; extra kwargs
+        are opt-in extensions, never required.
+
         Args:
             user_ids: Array of user identifiers, shape (n_samples,).
             item_ids: Array of item identifiers, shape (n_samples,).

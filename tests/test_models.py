@@ -5,7 +5,88 @@ import pytest
 
 from reco_system.models.base import RecommenderModel
 from reco_system.models.baselines import PopularityModel, RandomModel
+from reco_system.models.embedding import EmbeddingMFModel
 from reco_system.models.factory import ModelFactory
+
+
+def _encoded_ratings(n: int = 200, num_users: int = 10, num_items: int = 15):
+    rng = np.random.default_rng(1)
+    user_ids = rng.integers(0, num_users, size=n)
+    item_ids = rng.integers(0, num_items, size=n)
+    ratings = rng.uniform(0.0, 1.0, size=n)
+    return user_ids, item_ids, ratings
+
+
+def test_embedding_model_fit_predict_shapes_and_range() -> None:
+    user_ids, item_ids, ratings = _encoded_ratings()
+    model = EmbeddingMFModel(num_users=10, num_items=15, epochs=2, seed=42)
+
+    model.fit(user_ids, item_ids, ratings)
+    predictions = model.predict(user_ids, item_ids)
+
+    assert predictions.shape == ratings.shape
+    assert np.all(predictions >= 0.0) and np.all(predictions <= 1.0)
+
+
+def test_embedding_model_predict_handles_index_only_known_by_encoder() -> None:
+    user_ids, item_ids, ratings = _encoded_ratings(num_users=10, num_items=15)
+    model = EmbeddingMFModel(num_users=10, num_items=15, epochs=1, seed=42)
+    model.fit(user_ids, item_ids, ratings)
+
+    prediction = model.predict(np.array([9]), np.array([14]))
+
+    assert prediction.shape == (1,)
+
+
+def test_embedding_model_is_deterministic_with_same_seed() -> None:
+    user_ids, item_ids, ratings = _encoded_ratings()
+
+    model_a = EmbeddingMFModel(num_users=10, num_items=15, epochs=2, seed=42)
+    model_a.fit(user_ids, item_ids, ratings)
+    model_b = EmbeddingMFModel(num_users=10, num_items=15, epochs=2, seed=42)
+    model_b.fit(user_ids, item_ids, ratings)
+
+    np.testing.assert_array_equal(
+        model_a.predict(user_ids, item_ids), model_b.predict(user_ids, item_ids)
+    )
+
+
+def test_embedding_model_without_val_data_trains_fixed_epochs() -> None:
+    user_ids, item_ids, ratings = _encoded_ratings()
+    model = EmbeddingMFModel(num_users=10, num_items=15, epochs=3, seed=42)
+
+    model.fit(user_ids, item_ids, ratings)
+
+    assert model.training_history["epochs_ran"] == 3
+    assert model.training_history["early_stopped"] is False
+
+
+def test_embedding_model_with_val_data_enables_early_stopping() -> None:
+    user_ids, item_ids, ratings = _encoded_ratings(n=150)
+    val_user_ids, val_item_ids, val_ratings = _encoded_ratings(n=30)
+    model = EmbeddingMFModel(
+        num_users=10, num_items=15, epochs=200, patience=2, learning_rate=0.05, seed=42
+    )
+
+    model.fit(
+        user_ids,
+        item_ids,
+        ratings,
+        val_user_ids=val_user_ids,
+        val_item_ids=val_item_ids,
+        val_ratings=val_ratings,
+    )
+
+    assert model.training_history["epochs_ran"] < 200
+    assert model.net is not None
+
+
+def test_embedding_model_net_property_exposes_nn_module() -> None:
+    from torch import nn
+
+    model = EmbeddingMFModel(num_users=5, num_items=5, epochs=1, seed=42)
+
+    assert isinstance(model.net, nn.Module)
 
 
 def test_factory_creates_popularity_model() -> None:
