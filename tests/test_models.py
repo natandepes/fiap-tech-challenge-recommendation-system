@@ -4,7 +4,7 @@ import numpy as np
 import pytest
 
 from reco_system.models.base import RecommenderModel
-from reco_system.models.baselines import PopularityModel, RandomModel
+from reco_system.models.baselines import NMFModel, PopularityModel, RandomModel
 from reco_system.models.embedding import EmbeddingMFModel
 from reco_system.models.factory import ModelFactory
 
@@ -167,3 +167,39 @@ def test_random_model_is_reproducible_with_same_seed() -> None:
     predictions_b = model_b.predict(user_ids, item_ids)
 
     np.testing.assert_array_equal(predictions_a, predictions_b)
+
+
+def test_nmf_model_predicts_within_zero_one_range() -> None:
+    user_ids = np.array([0, 0, 1, 1, 2, 2])
+    item_ids = np.array([0, 1, 0, 1, 0, 1])
+    ratings = np.array([1.0, 0.5, 0.8, 0.2, 0.6, 0.9])
+    model = NMFModel(n_components=2, seed=42).fit(user_ids, item_ids, ratings)
+
+    predictions = model.predict(user_ids, item_ids)
+
+    assert predictions.shape == ratings.shape
+    assert np.all(predictions >= 0.0) and np.all(predictions <= 1.0)
+
+
+def test_nmf_model_falls_back_to_global_mean_for_unseen_index() -> None:
+    user_ids = np.array([0, 0, 1, 1])
+    item_ids = np.array([0, 1, 0, 1])
+    ratings = np.array([1.0, 0.5, 0.8, 0.2])
+    model = NMFModel(n_components=2, seed=42).fit(user_ids, item_ids, ratings)
+
+    prediction = model.predict(np.array([99]), np.array([99]))
+
+    assert prediction == pytest.approx([np.mean(ratings)])
+
+
+def test_nmf_model_is_deterministic_with_same_seed() -> None:
+    user_ids = np.array([0, 0, 1, 1, 2, 2])
+    item_ids = np.array([0, 1, 0, 1, 0, 1])
+    ratings = np.array([1.0, 0.5, 0.8, 0.2, 0.6, 0.9])
+
+    model_a = NMFModel(n_components=2, seed=42).fit(user_ids, item_ids, ratings)
+    model_b = NMFModel(n_components=2, seed=42).fit(user_ids, item_ids, ratings)
+
+    np.testing.assert_allclose(
+        model_a.predict(user_ids, item_ids), model_b.predict(user_ids, item_ids)
+    )

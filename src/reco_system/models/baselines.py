@@ -3,6 +3,8 @@
 from typing import Self
 
 import numpy as np
+from scipy.sparse import csr_matrix
+from sklearn.decomposition import NMF
 
 from reco_system.models.base import RecommenderModel
 
@@ -102,3 +104,70 @@ class RandomModel(RecommenderModel):
         """
         del item_ids
         return self._rng.uniform(self._min_rating, self._max_rating, size=len(user_ids))
+
+
+class NMFModel(RecommenderModel):
+    """Non-negative matrix factorization baseline (scikit-learn `NMF`).
+
+    Limitation: entries absent from the fitted user×item matrix are
+    implicitly 0 (standard sparse-factorization approximation); a user/item
+    index never seen during `fit` falls back to the global mean rating,
+    same cold-start handling as `PopularityModel`.
+    """
+
+    def __init__(self, *, n_components: int = 20, seed: int = 42) -> None:
+        """Stores hyperparameters; the internal `NMF` is built in `fit`.
+
+        Args:
+            n_components: Rank of the factorization (`W`/`H` inner dim).
+            seed: Forwarded as `random_state` to `sklearn.decomposition.NMF`.
+        """
+        self._n_components = n_components
+        self._seed = seed
+        self._user_factors: np.ndarray | None = None
+        self._item_factors: np.ndarray | None = None
+        self._global_mean: float = 0.0
+
+    def fit(
+        self, user_ids: np.ndarray, item_ids: np.ndarray, ratings: np.ndarray
+    ) -> Self:
+        """Factorizes the sparse user×item ratings matrix via NMF.
+
+        Args:
+            user_ids: Array of encoded user indices, shape (n_samples,).
+            item_ids: Array of encoded item indices, shape (n_samples,).
+            ratings: Array of ratings in [0, 1], shape (n_samples,).
+
+        Returns:
+            self.
+        """
+        self._global_mean = float(np.mean(ratings))
+        n_users = int(user_ids.max()) + 1
+        n_items = int(item_ids.max()) + 1
+        matrix = csr_matrix((ratings, (user_ids, item_ids)), shape=(n_users, n_items))
+        nmf = NMF(n_components=self._n_components, random_state=self._seed)
+        self._user_factors = nmf.fit_transform(matrix)
+        self._item_factors = nmf.components_
+        return self
+
+    def predict(self, user_ids: np.ndarray, item_ids: np.ndarray) -> np.ndarray:
+        """Predicts `dot(W[user], H[:, item])`, clipped to [0, 1].
+
+        Args:
+            user_ids: Array of encoded user indices, shape (n_samples,).
+            item_ids: Array of encoded item indices, shape (n_samples,).
+
+        Returns:
+            Array of predicted scores in [0, 1], shape (n_samples,).
+        """
+        predictions = np.empty(len(user_ids), dtype=float)
+        n_known_users = self._user_factors.shape[0]
+        n_known_items = self._item_factors.shape[1]
+        for i, (user, item) in enumerate(zip(user_ids, item_ids)):
+            if user >= n_known_users or item >= n_known_items:
+                predictions[i] = self._global_mean
+            else:
+                predictions[i] = np.dot(
+                    self._user_factors[user], self._item_factors[:, item]
+                )
+        return np.clip(predictions, 0.0, 1.0)
