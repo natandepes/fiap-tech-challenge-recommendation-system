@@ -51,7 +51,9 @@ make dvc-repro
 
 Resultados:
 
-- `dvc metrics show` — métricas do último run (`metrics.json`: RMSE, MAE).
+- `dvc metrics show` — métricas do último run (`metrics.json`: `rmse`,
+  `mae`, `hr@10`, `ndcg@10`, `map@10` — ver `docs/model-card.md` para a
+  leitura completa e a comparação entre os 4 modelos).
 - `uv run mlflow ui` — abre a UI do MLflow local (tracking store em `./mlruns`).
 
 Após qualquer `dvc repro`, commitar `dvc.lock` — é o que garante que outra
