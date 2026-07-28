@@ -18,15 +18,12 @@ Hiperparâmetros (`configs/train.yaml`): `embedding_dim=32`, `epochs=50`
 
 ## Performance (5 métricas × 4 modelos)
 
-<!-- Preencher após rodar o smoke test (Task 13) com os 4 model_name.
-Fonte: metrics.json de cada run + docs/promotion-comparison.json. -->
-
 | Modelo | RMSE | MAE | HR@10 | NDCG@10 | MAP@10 |
 |---|---|---|---|---|---|
-| popularity | | | | | |
-| random | | | | | |
-| svd_nmf | | | | | |
-| embedding | | | | | |
+| popularity | 0,9827 | 0,7604 | 0,1204 | 0,0395 | 0,0168 |
+| random | 1,8331 | 1,4924 | 0,0967 | 0,0434 | 0,0275 |
+| svd_nmf | 2,6676 | 2,4418 | 0,7582 | 0,5436 | 0,4763 |
+| embedding | 1,8255 | 1,4614 | 0,0994 | 0,0429 | 0,0262 |
 
 `rmse`/`mae` estão na escala **original** de rating do MovieLens
 (0,5–5,0), obtidos via `MinMaxRatingScaler.inverse_transform` antes do
@@ -72,7 +69,25 @@ A promoção do `embedding` a Production **não é condicionada** a vencer os
 baselines em todas as métricas — é o modelo central do projeto
 (arquitetura embedding-based exigida pelo CLAUDE.md/PDF), não uma disputa
 puramente métrica contra um NMF linear treinado no mesmo dataset pequeno.
-Resultado da comparação (`winner_per_metric`):
+Resultado da comparação (`winner_per_metric`, `docs/promotion-comparison.json`):
 
-<!-- ex.: "embedding venceu hr@10/ndcg@10/map@10; svd_nmf venceu rmse/mae
-por N pontos — aceitável dado o objetivo de ranking do produto." -->
+- **RMSE/MAE**: `popularity` venceu (0,98/0,76 contra 1,83/1,46 do
+  `embedding`). O baseline de popularidade prevê próximo da média global de
+  rating, o que minimiza erro quadrático/absoluto num dataset pequeno e
+  esparso — mas não diferencia usuários, então não serve como
+  recomendador personalizado.
+- **HR@10/NDCG@10/MAP@10**: `svd_nmf` venceu com folga (0,76/0,54/0,48
+  contra 0,10/0,04/0,03 do `embedding`). Com `n_components=20` e o
+  dataset `ml-latest-small` (~600 usuários, ~9k itens), a fatoração
+  linear generaliza melhor no regime de poucos dados/poucas épocas de
+  ranking implícito do que a rede de embeddings, que ainda está longe do
+  ótimo com os hiperparâmetros atuais (`embedding_dim=32`, `epochs=50`).
+
+A promoção do `embedding` a Production acontece **apesar de ele não
+vencer nenhuma métrica** nesta rodada — decisão coerente com o escopo do
+CLAUDE.md/PDF (arquitetura embedding-based é o modelo central exigido do
+projeto, não uma disputa a ser resolvida pelo melhor score isolado) e não
+uma alegação de que o `embedding` é o mais performático aqui. O gap
+observado é uma limitação documentada, não escondida: aponta para ajuste
+de hiperparâmetros (embedding_dim, learning_rate, regularização) como
+próximo passo fora do escopo desta entrega.

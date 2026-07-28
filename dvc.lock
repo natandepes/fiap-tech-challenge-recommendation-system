@@ -98,7 +98,7 @@ stages:
         embedding_dim: 32
         epochs: 50
         learning_rate: 0.001
-        model_name: popularity
+        model_name: embedding
         n_components: 20
         patience: 5
         seed: 42
@@ -106,12 +106,12 @@ stages:
     outs:
     - path: models/mlflow_run_id.txt
       hash: md5
-      md5: 652fe9b9b2c12f595426d2b81a112322
+      md5: 61204ed73c02489ab53abc5980f9d65a
       size: 32
     - path: models/model.pkl
       hash: md5
-      md5: 0d8500159945c74e5cb237f4a1166d94
-      size: 107682
+      md5: 8a39692a8c62a62c7b7ad8a097b2da71
+      size: 1368195
   evaluate:
     cmd: uv run python scripts/evaluate_stage.py
     deps:
@@ -129,16 +129,16 @@ stages:
       size: 66951
     - path: models/mlflow_run_id.txt
       hash: md5
-      md5: 652fe9b9b2c12f595426d2b81a112322
+      md5: 61204ed73c02489ab53abc5980f9d65a
       size: 32
     - path: models/model.pkl
       hash: md5
-      md5: 0d8500159945c74e5cb237f4a1166d94
-      size: 107682
+      md5: 8a39692a8c62a62c7b7ad8a097b2da71
+      size: 1368195
     - path: scripts/evaluate_stage.py
       hash: md5
-      md5: c8bb27c1f597fa446ffadf50e6cd5ad5
-      size: 6194
+      md5: 531a53c7701d3b3bd477eabcc6b298bf
+      size: 6180
     - path: src/reco_system/evaluation/
       hash: md5
       md5: 8c4d965ed2a0d3cbaf0e3f20a6355de4.dir
@@ -157,5 +157,5 @@ stages:
     outs:
     - path: metrics.json
       hash: md5
-      md5: 735c4329f437f1d787aca931044e3c71
+      md5: 35a47becaf4bc5cbab9feb25f073b50d
       size: 160

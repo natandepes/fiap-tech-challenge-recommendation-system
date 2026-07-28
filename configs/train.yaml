@@ -1,4 +1,4 @@
-model_name: popularity
+model_name: embedding
 seed: 42
 embedding_dim: 32
 epochs: 50
