@@ -11,6 +11,7 @@ import logging
 import os
 
 import mlflow
+import yaml
 from mlflow.exceptions import MlflowException
 from mlflow.tracking import MlflowClient
 
@@ -25,12 +26,42 @@ logger = logging.getLogger(__name__)
 
 REGISTERED_MODEL_NAME = "reco-embedding-model"
 BASELINE_MODEL_NAMES = ["popularity", "random", "svd_nmf"]
-METRIC_KEYS = ("rmse", "mae", "hr@10", "ndcg@10", "map@10")
+
+
+def _load_evaluate_config() -> dict:
+    """Reads and parses `configs/evaluate.yaml`."""
+    with open("configs/evaluate.yaml") as config_file:
+        return yaml.safe_load(config_file)
+
+
+def _metric_keys(k: int) -> tuple[str, ...]:
+    """Builds the metric-key tuple for the configured ranking cutoff `k`.
+
+    Args:
+        k: The ranking cutoff from `configs/evaluate.yaml`, matching what
+            `evaluate_stage.py` used to compute/log `hr@{k}`/`ndcg@{k}`/
+            `map@{k}`.
+
+    Returns:
+        Tuple `("rmse", "mae", f"hr@{k}", f"ndcg@{k}", f"map@{k}")`.
+    """
+    return ("rmse", "mae", f"hr@{k}", f"ndcg@{k}", f"map@{k}")
 
 
 def _ensure_run_exists(client: MlflowClient, run_id: str, tracking_uri: str) -> None:
+    """Validates that `run_id` exists and is an `embedding` run.
+
+    Args:
+        client: MLflow client pointed at `tracking_uri`.
+        run_id: The run to validate, read from `models/mlflow_run_id.txt`.
+        tracking_uri: The active MLflow tracking URI, for error messages.
+
+    Raises:
+        RuntimeError: If the run doesn't exist, or exists but its
+            `model_name` param isn't `"embedding"`.
+    """
     try:
-        client.get_run(run_id)
+        run = client.get_run(run_id)
     except MlflowException as error:
         raise RuntimeError(
             f"Run '{run_id}' not found at tracking URI '{tracking_uri}'. "
@@ -39,6 +70,15 @@ def _ensure_run_exists(client: MlflowClient, run_id: str, tracking_uri: str) -> 
             "suba a stack (`docker compose up -d mlflow`) e rode "
             "RECO_MLFLOW_TRACKING_URI=http://localhost:5000 make promote."
         ) from error
+
+    model_name = run.data.params.get("model_name")
+    if model_name != "embedding":
+        raise RuntimeError(
+            f"Run '{run_id}' has model_name='{model_name}', not 'embedding'. "
+            "Only an `embedding` run can be promoted. Set `model_name: "
+            "embedding` in `configs/train.yaml` and re-run `dvc repro` "
+            "before `make promote`."
+        )
 
 
 def _register_and_promote(client: MlflowClient, run_id: str) -> str:
@@ -63,7 +103,19 @@ def _mlflow_safe_name(metric_name: str) -> str:
     return metric_name.replace("@", "_at_")
 
 
-def _load_run_metrics(model_name: str) -> dict[str, float] | None:
+def _load_run_metrics(
+    model_name: str, metric_keys: tuple[str, ...]
+) -> dict[str, float] | None:
+    """Fetches the most recent run's metrics for a given `model_name`.
+
+    Args:
+        model_name: The `model_name` param to filter runs by (e.g.
+            `"embedding"`, `"popularity"`).
+        metric_keys: Metric keys to fetch, as produced by `_metric_keys(k)`.
+
+    Returns:
+        Dict of metric -> value, or `None` if no matching run exists.
+    """
     runs = mlflow.search_runs(
         experiment_names=["reco-system"],
         filter_string=f"params.model_name = '{model_name}'",
@@ -74,14 +126,25 @@ def _load_run_metrics(model_name: str) -> dict[str, float] | None:
         return None
     row = runs.iloc[0]
     return {
-        metric: row[f"metrics.{_mlflow_safe_name(metric)}"] for metric in METRIC_KEYS
+        metric: row[f"metrics.{_mlflow_safe_name(metric)}"] for metric in metric_keys
     }
 
 
-def _collect_metrics_by_model() -> dict[str, dict[str, float]]:
-    metrics_by_model = {"embedding": _load_run_metrics("embedding")}
+def _collect_metrics_by_model(
+    metric_keys: tuple[str, ...],
+) -> dict[str, dict[str, float]]:
+    """Collects the latest run's metrics for `embedding` and each baseline.
+
+    Args:
+        metric_keys: Metric keys to fetch, as produced by `_metric_keys(k)`.
+
+    Returns:
+        Mapping of model_name -> metric dict, for every model that has a
+        logged run.
+    """
+    metrics_by_model = {"embedding": _load_run_metrics("embedding", metric_keys)}
     for baseline_name in BASELINE_MODEL_NAMES:
-        baseline_metrics = _load_run_metrics(baseline_name)
+        baseline_metrics = _load_run_metrics(baseline_name, metric_keys)
         if baseline_metrics is not None:
             metrics_by_model[baseline_name] = baseline_metrics
     return metrics_by_model
@@ -109,7 +172,8 @@ def main() -> None:
     version = _register_and_promote(client, run_id)
     logger.info("Promoted %s v%s to Production", REGISTERED_MODEL_NAME, version)
 
-    comparison = compare_models(_collect_metrics_by_model())
+    metric_keys = _metric_keys(_load_evaluate_config()["k"])
+    comparison = compare_models(_collect_metrics_by_model(metric_keys))
     logger.info("Promotion comparison: %s", comparison)
     _write_comparison(run_id, comparison)
 

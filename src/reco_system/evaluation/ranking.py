@@ -69,9 +69,9 @@ def _score_groups(
         ndcgs.append(1.0 / np.log2(rank + 2) if rank < k else 0.0)
         aps.append(1.0 / (rank + 1) if rank < k else 0.0)
     return {
-        "hr@10": float(np.mean(hits)),
-        "ndcg@10": float(np.mean(ndcgs)),
-        "map@10": float(np.mean(aps)),
+        f"hr@{k}": float(np.mean(hits)),
+        f"ndcg@{k}": float(np.mean(ndcgs)),
+        f"map@{k}": float(np.mean(aps)),
     }
 
 
@@ -105,7 +105,7 @@ def ranking_metrics(
             training seed.
 
     Returns:
-        Dict with keys `"hr@10"`, `"ndcg@10"`, `"map@10"`.
+        Dict with keys `f"hr@{k}"`, `f"ndcg@{k}"`, `f"map@{k}"`.
     """
     rng = np.random.default_rng(seed)
     all_users, all_items, group_sizes = _build_candidates(

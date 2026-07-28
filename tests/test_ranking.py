@@ -97,6 +97,31 @@ def test_ranking_metrics_generates_one_instance_per_relevant_row() -> None:
     assert calls == [12]
 
 
+def test_ranking_metrics_keys_are_suffixed_by_the_configured_k() -> None:
+    train_data = {"user_ids": np.array([0]), "item_ids": np.array([5])}
+    test_data = {
+        "user_ids": np.array([0]),
+        "item_ids": np.array([1]),
+        "ratings": np.array([1.0]),
+    }
+    item_catalog = np.arange(20)
+    model = _TopItemModel(top_item=1)
+
+    metrics = ranking_metrics(
+        model,
+        train_data,
+        test_data,
+        item_catalog,
+        relevance_threshold=0.5,
+        k=5,
+        n_negatives=10,
+        seed=42,
+    )
+
+    assert set(metrics) == {"hr@5", "ndcg@5", "map@5"}
+    assert "hr@10" not in metrics
+
+
 def test_ranking_metrics_excludes_all_test_items_from_negative_pool() -> None:
     train_data = {"user_ids": np.array([]), "item_ids": np.array([])}
     test_data = {

@@ -63,8 +63,6 @@ para early stopping do modelo de embeddings, sem tocar o test set.
 
 ## Trade-offs de promoção
 
-<!-- Preencher a partir de docs/promotion-comparison.json (Task 11). -->
-
 A promoção do `embedding` a Production **não é condicionada** a vencer os
 baselines em todas as métricas — é o modelo central do projeto
 (arquitetura embedding-based exigida pelo CLAUDE.md/PDF), não uma disputa
@@ -82,6 +80,27 @@ Resultado da comparação (`winner_per_metric`, `docs/promotion-comparison.json`
   linear generaliza melhor no regime de poucos dados/poucas épocas de
   ranking implícito do que a rede de embeddings, que ainda está longe do
   ótimo com os hiperparâmetros atuais (`embedding_dim=32`, `epochs=50`).
+
+O aparente contraste — `svd_nmf` vence disparado no ranking mas tem o pior
+RMSE de todos os 4 modelos (2,6676, pior até que o `random`, 1,8331) — não
+é uma contradição, é a mesma causa vista por dois ângulos. `NMFModel`
+(`src/reco_system/models/baselines.py`) fatora uma `csr_matrix` esparsa em
+que todo par (usuário, item) não observado entra como **zero implícito**:
+na prática, o `NMF` fatoriza um sinal mais próximo de feedback implícito
+(interagiu vs. não interagiu) do que uma regressão pura sobre rating
+explícito. Isso faz os scores do `svd_nmf` convergirem para algo como um
+prior de exposição/popularidade do item — e é exatamente esse prior que
+vence no protocolo de negative sampling deste projeto: rankear um item
+real e moderadamente popular do teste contra negativos amostrados
+uniformemente da cauda longa favorece quem aprendeu popularidade, não
+quem estima o rating exato. O mesmo efeito de zeros implícitos explica o
+RMSE ruim: os produtos internos são puxados na direção do "0" dominante
+na matriz, o que os torna uma estimativa pontual pobre para a escala real
+de rating (0,5–5,0), mesmo rankeando bem. Sob essa leitura, o "gap" de
+ranking do `embedding` é, em parte, um descompasso de protocolo/objetivo
+de treino — o `embedding` é treinado como regressor de rating explícito,
+não otimizado para o prior de popularidade que o protocolo de negative
+sampling recompensa — e não simplesmente "o modelo central é pior".
 
 A promoção do `embedding` a Production acontece **apesar de ele não
 vencer nenhuma métrica** nesta rodada — decisão coerente com o escopo do
