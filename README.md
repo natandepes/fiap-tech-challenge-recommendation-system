@@ -105,6 +105,42 @@ real (S3 ou equivalente) em vez de embarcar o dataset na imagem.
 
 ## Status
 
-Em desenvolvimento — Etapa 3 (containerização e versionamento) concluída:
-pipeline DVC (`preprocess → feature_eng → train → evaluate`) com tracking
-MLflow e execução via Docker Compose. Etapas 1 e 2 concluídas.
+Etapa 4 concluída: modelo embedding-based (PyTorch) treinado e comparado
+contra baselines (`popularity`, `random`, `svd_nmf`), registrado no MLflow
+Model Registry (Staging → Production). Etapas 1, 2 e 3 concluídas.
+
+## Resultados
+
+5 métricas × 4 modelos (`popularity`, `random`, `svd_nmf`, `embedding`) —
+ver `docs/model-card.md` para a tabela completa, limitações e trade-offs
+de promoção.
+
+## Rodando o modelo de embeddings / baseline NMF
+
+Edite `configs/train.yaml`, campo `model_name`, para `embedding` ou
+`svd_nmf` (os hiperparâmetros de cada um já estão no mesmo arquivo — ver
+comentários no arquivo). Depois:
+
+```bash
+make dvc-repro   # ou: make docker-train, via Docker
+```
+
+`dvc metrics show` traz as 5 métricas do último run. Para o modelo de
+embeddings, a run no MLflow também mostra as séries `train_loss`/`val_loss`
+por época e os params `best_epoch`/`epochs_ran`/`early_stopped`
+(early stopping).
+
+### Promovendo o modelo de embeddings ao Registry
+
+`make promote` registra a run mais recente de `model_name: embedding`
+como `reco-embedding-model` e a promove a Production. **Atenção ao
+tracking URI**, conforme onde o treino rodou:
+
+- **Pipeline local** (`make train`/`make dvc-repro`): `make promote` direto,
+  sem variável extra (usa `file:./mlruns` do `.env`).
+- **Pipeline via Docker** (`make docker-train`): a stack precisa continuar
+  de pé (`docker compose up -d mlflow`), e a promoção roda com
+  `RECO_MLFLOW_TRACKING_URI=http://localhost:5000 make promote`.
+
+Rodar `make promote` no fluxo errado falha com uma mensagem explícita
+citando as duas opções acima.
