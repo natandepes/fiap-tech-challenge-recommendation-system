@@ -1,8 +1,8 @@
-# Reco System — Tech Challenge Fase 2 (FIAP PosTech ML)
+# Reco System — Tech Challenge Phase 2 (FIAP PosTech ML)
 
-Sistema de recomendação de produtos baseado em embeddings (PyTorch), treinado
-sobre o dataset MovieLens. Ver `CLAUDE.md` para o contexto completo do
-projeto e as 4 etapas de desenvolvimento.
+Embedding-based (PyTorch) product recommendation system, trained on the
+MovieLens dataset. See `CLAUDE.md` for the full project context and the
+4 development stages.
 
 ## Setup
 
@@ -12,137 +12,137 @@ make lint
 make test
 ```
 
-Requer [uv](https://docs.astral.sh/uv/) instalado; a versão do Python
-(>=3.12) é gerenciada automaticamente pelo `uv`.
+Requires [uv](https://docs.astral.sh/uv/) installed; the Python version
+(>=3.12) is managed automatically by `uv`.
 
-## Configuração
+## Configuration
 
-Copie `.env.example` para `.env` e ajuste os valores se necessário:
+Copy `.env.example` to `.env` and adjust the values if needed:
 
 ```bash
 cp .env.example .env
 ```
 
-Antes de rodar qualquer outra coisa, valide o ambiente local:
+Before running anything else, validate the local environment:
 
 ```bash
 make validate
 ```
 
-O script confere a versão do Python, a instalação de `torch`/`scikit-learn`/`mlflow`/`numpy`,
-e que a configuração via `Settings` carrega corretamente.
+The script checks the Python version, the `torch`/`scikit-learn`/`mlflow`/`numpy`
+installation, and that configuration via `Settings` loads correctly.
 
 ## Pipeline (DVC)
 
-O pipeline (`preprocess → feature_eng → train → evaluate`) é reproduzível via
-DVC. Setup local, do zero:
+The pipeline (`preprocess → feature_eng → train → evaluate`) is reproducible via
+DVC. Local setup, from scratch:
 
 ```bash
-uv run python scripts/download_dataset.py  # baixa o MovieLens (idempotente)
-uv run dvc pull                            # ou: se o remote já tiver o dataset
-make train                                 # download + dvc repro, ponta a ponta
+uv run python scripts/download_dataset.py  # downloads MovieLens (idempotent)
+uv run dvc pull                            # or: if the remote already has the dataset
+make train                                 # download + dvc repro, end to end
 ```
 
-Ou, se o dataset já estiver presente localmente:
+Or, if the dataset is already present locally:
 
 ```bash
 make dvc-repro
 ```
 
-Resultados:
+Results:
 
-- `dvc metrics show` — métricas do último run (`metrics.json`: `rmse`,
-  `mae`, `hr@10`, `ndcg@10`, `map@10` — ver `docs/model-card.md` para a
-  leitura completa e a comparação entre os 4 modelos).
-- `uv run mlflow ui` — abre a UI do MLflow local (tracking store em `./mlruns`).
+- `dvc metrics show` — metrics from the last run (`metrics.json`: `rmse`,
+  `mae`, `hr@10`, `ndcg@10`, `map@10` — see `docs/model-card.md` for the
+  full reading and the comparison across the 4 models).
+- `uv run mlflow ui` — opens the local MLflow UI (tracking store at `./mlruns`).
 
-Após qualquer `dvc repro`, commitar `dvc.lock` — é o que garante que outra
-pessoa clonando o repo consiga auditar/reproduzir o mesmo pipeline sem
-precisar rodar `dvc repro` de novo para saber o que foi executado.
+After any `dvc repro`, commit `dvc.lock` — this is what guarantees that
+someone else cloning the repo can audit/reproduce the same pipeline without
+needing to run `dvc repro` again to know what was executed.
 
 ### Via Docker
 
-Pré-requisito: `data/raw/ml-latest-small/` precisa existir no host **antes**
-do build (o `Dockerfile` copia esse diretório direto para a imagem):
+Prerequisite: `data/raw/ml-latest-small/` must exist on the host **before**
+the build (the `Dockerfile` copies that directory directly into the image):
 
 ```bash
-uv run python scripts/download_dataset.py   # ou: uv run dvc pull, se o remote já tiver o dataset
+uv run python scripts/download_dataset.py   # or: uv run dvc pull, if the remote already has the dataset
 ```
 
-Depois, suba o pipeline via compose (não use `docker compose up --build`
-direto — use `make docker-train`):
+Then, bring up the pipeline via compose (don't use `docker compose up --build`
+directly — use `make docker-train`):
 
 ```bash
 make docker-train
 ```
 
-Isso sobe o serviço `mlflow` (`http://localhost:5000`) e roda `dvc repro`
-dentro do serviço `train`, aguardando o `mlflow` ficar saudável antes de
-começar. `models/` e `data/processed/` são bind mounts diretos no
-`docker-compose.yml` — os resultados aparecem no host automaticamente. Já
-`dvc.lock` e `metrics.json` **não** são bind-mounted como arquivos
-individuais (um bind mount de arquivo único não pode ser substituído pelo
-padrão delete-and-recreate que o DVC usa para escrever outputs rastreados —
-uma limitação conhecida do Docker/Linux). Por isso o target `docker-train`
-do `Makefile` roda o compose até o serviço `train` sair
-(`--abort-on-container-exit --exit-code-from train`) e, na sequência, faz
-`docker cp` de `dvc.lock` e `metrics.json` de dentro do container `train`
-já encerrado para o host. MLflow UI em `http://localhost:5000`.
+This brings up the `mlflow` service (`http://localhost:5000`) and runs
+`dvc repro` inside the `train` service, waiting for `mlflow` to become
+healthy before starting. `models/` and `data/processed/` are direct bind
+mounts in `docker-compose.yml` — results appear on the host automatically.
+`dvc.lock` and `metrics.json`, however, are **not** bind-mounted as
+individual files (a single-file bind mount cannot be replaced by the
+delete-and-recreate pattern DVC uses to write tracked outputs — a known
+Docker/Linux limitation). That's why the Makefile's `docker-train` target
+runs compose until the `train` service exits
+(`--abort-on-container-exit --exit-code-from train`) and then runs
+`docker cp` on `dvc.lock` and `metrics.json` from inside the already-exited
+`train` container to the host. MLflow UI at `http://localhost:5000`.
 
-Se o UID do seu usuário no host (`id -u`) for diferente de `1000`, exporte
-`UID`/`GID` e adicione `user: "${UID}:${GID}"` ao serviço `train` no
-`docker-compose.yml` para evitar `Permission denied` nos bind mounts de
-`models/` e `data/processed/`. Essa troca **não** cobre gravações do DVC
-dentro do próprio `/app` da imagem (`dvc.lock`, `.dvc/cache/`, que
-continuam pertencendo ao UID `1000` embutido na imagem) — para um host com
-UID diferente funcionar de ponta a ponta seria necessário rebuildar a
-imagem com esse UID como build-arg, fora do escopo deste ambiente de
-demonstração local (onde o UID `1000` já é o padrão do primeiro usuário
-Linux ou é irrelevante no Docker Desktop macOS/Windows).
+If your host user's UID (`id -u`) differs from `1000`, export
+`UID`/`GID` and add `user: "${UID}:${GID}"` to the `train` service in
+`docker-compose.yml` to avoid `Permission denied` on the `models/` and
+`data/processed/` bind mounts. That change does **not** cover DVC writes
+inside the image's own `/app` (`dvc.lock`, `.dvc/cache/`, which remain
+owned by the UID `1000` baked into the image) — making it work end to end
+on a host with a different UID would require rebuilding the image with
+that UID as a build-arg, which is out of scope for this local demo
+environment (where UID `1000` is already the default for the first Linux
+user, or irrelevant on Docker Desktop macOS/Windows).
 
-Embutir `data/raw/ml-latest-small/` direto na imagem é um atalho de ambiente
-de demonstração local (evita credenciais de rede/remote dentro do
-container) — em produção, o runtime faria `dvc pull` a partir de um remote
-real (S3 ou equivalente) em vez de embarcar o dataset na imagem.
+Embedding `data/raw/ml-latest-small/` directly into the image is a local
+demo-environment shortcut (avoids network/remote credentials inside the
+container) — in production, the runtime would `dvc pull` from a real
+remote (S3 or equivalent) instead of baking the dataset into the image.
 
 ## Status
 
-Etapa 4 concluída: modelo embedding-based (PyTorch) treinado e comparado
-contra baselines (`popularity`, `random`, `svd_nmf`), registrado no MLflow
-Model Registry (Staging → Production). Etapas 1, 2 e 3 concluídas.
+Stage 4 complete: embedding-based (PyTorch) model trained and compared
+against baselines (`popularity`, `random`, `svd_nmf`), registered in the
+MLflow Model Registry (Staging → Production). Stages 1, 2, and 3 complete.
 
-## Resultados
+## Results
 
-5 métricas × 4 modelos (`popularity`, `random`, `svd_nmf`, `embedding`) —
-ver `docs/model-card.md` para a tabela completa, limitações e trade-offs
-de promoção.
+5 metrics × 4 models (`popularity`, `random`, `svd_nmf`, `embedding`) —
+see `docs/model-card.md` for the full table, limitations, and promotion
+trade-offs.
 
-## Rodando o modelo de embeddings / baseline NMF
+## Running the embedding model / NMF baseline
 
-Edite `configs/train.yaml`, campo `model_name`, para `embedding` ou
-`svd_nmf` (os hiperparâmetros de cada um já estão no mesmo arquivo — ver
-comentários no arquivo). Depois:
+Edit `configs/train.yaml`, the `model_name` field, to `embedding` or
+`svd_nmf` (each one's hyperparameters are already in the same file — see
+the comments in the file). Then:
 
 ```bash
-make dvc-repro   # ou: make docker-train, via Docker
+make dvc-repro   # or: make docker-train, via Docker
 ```
 
-`dvc metrics show` traz as 5 métricas do último run. Para o modelo de
-embeddings, a run no MLflow também mostra as séries `train_loss`/`val_loss`
-por época e os params `best_epoch`/`epochs_ran`/`early_stopped`
-(early stopping).
+`dvc metrics show` reports the 5 metrics from the last run. For the
+embedding model, the MLflow run also shows the `train_loss`/`val_loss`
+series per epoch and the `best_epoch`/`epochs_ran`/`early_stopped`
+params (early stopping).
 
-### Promovendo o modelo de embeddings ao Registry
+### Promoting the embedding model to the Registry
 
-`make promote` registra a run mais recente de `model_name: embedding`
-como `reco-embedding-model` e a promove a Production. **Atenção ao
-tracking URI**, conforme onde o treino rodou:
+`make promote` registers the most recent `model_name: embedding` run
+as `reco-embedding-model` and promotes it to Production. **Pay attention
+to the tracking URI**, depending on where training ran:
 
-- **Pipeline local** (`make train`/`make dvc-repro`): `make promote` direto,
-  sem variável extra (usa `file:./mlruns` do `.env`).
-- **Pipeline via Docker** (`make docker-train`): a stack precisa continuar
-  de pé (`docker compose up -d mlflow`), e a promoção roda com
+- **Local pipeline** (`make train`/`make dvc-repro`): run `make promote`
+  directly, no extra variable needed (uses `file:./mlruns` from `.env`).
+- **Docker pipeline** (`make docker-train`): the stack needs to stay up
+  (`docker compose up -d mlflow`), and the promotion runs with
   `RECO_MLFLOW_TRACKING_URI=http://localhost:5000 make promote`.
 
-Rodar `make promote` no fluxo errado falha com uma mensagem explícita
-citando as duas opções acima.
+Running `make promote` on the wrong flow fails with an explicit message
+citing the two options above.

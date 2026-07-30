@@ -1,37 +1,36 @@
-# ML Canvas — Reco System (Tech Challenge Fase 2)
+# ML Canvas — Reco System (Tech Challenge Phase 2)
 
-## Proposta de valor
+## Value proposition
 
-Recomendar produtos (filmes, no dataset MovieLens usado como proxy de
-e-commerce) relevantes para cada usuário a partir do histórico de
-interações, aumentando engajamento/conversão sem exigir metadados de
-conteúdo — o sinal é puramente colaborativo (embeddings aprendidos de
-usuário e item).
+Recommend relevant products (movies, in the MovieLens dataset used as an
+e-commerce proxy) to each user based on their interaction history,
+increasing engagement/conversion without requiring content metadata —
+the signal is purely collaborative (learned user and item embeddings).
 
-## Fontes de dados
+## Data sources
 
-MovieLens `ml-latest-small` (~100k ratings, ~600 usuários, ~9k filmes),
-baixado via `scripts/download_dataset.py`, versionado com DVC
+MovieLens `ml-latest-small` (~100k ratings, ~600 users, ~9k movies),
+downloaded via `scripts/download_dataset.py`, versioned with DVC
 (`data/raw/ml-latest-small.dvc`).
 
-## Framing da predição
+## Prediction framing
 
-Regressão de rating: `(userId, movieId) -> rating em [0,1]` (normalizado
-via `MinMaxRatingScaler`). Métricas de ranking (HR@10/NDCG@10/MAP@10) são
-derivadas do mesmo score, via negative sampling, sem exigir um framing de
-ranking implícito separado.
+Rating regression: `(userId, movieId) -> rating in [0,1]` (normalized
+via `MinMaxRatingScaler`). Ranking metrics (HR@10/NDCG@10/MAP@10) are
+derived from the same score, via negative sampling, without requiring a
+separate implicit-ranking framing.
 
-## Métricas de sucesso offline
+## Offline success metrics
 
-5 métricas, comparadas entre `popularity`, `random`, `svd_nmf` e
-`embedding`: `rmse`, `mae` (regressão, escala original 0,5–5,0), `hr@10`,
-`ndcg@10`, `map@10` (ranking, via negative sampling 1+99). Ver
-`docs/model-card.md` para os valores medidos e a leitura de cada uma.
+5 metrics, compared across `popularity`, `random`, `svd_nmf`, and
+`embedding`: `rmse`, `mae` (regression, original 0.5–5.0 scale), `hr@10`,
+`ndcg@10`, `map@10` (ranking, via 1+99 negative sampling). See
+`docs/model-card.md` for the measured values and how to read each one.
 
-## Limitações
+## Limitations
 
-Cold-start de usuário/item novo (sem histórico de interação, a embedding
-correspondente não carrega sinal aprendido); viés de popularidade;
-servibilidade do artefato do Registry limitada a auditoria/comparação
-(não há deploy real nesta entrega). Ver `docs/model-card.md`, seção
-"Limitações e vieses", para o detalhamento completo.
+User/item cold-start for new entities (no interaction history, the
+corresponding embedding carries no learned signal); popularity bias;
+Registry artifact servability limited to auditing/comparison (no real
+deployment in this deliverable). See `docs/model-card.md`, "Limitations
+and biases" section, for the full breakdown.
