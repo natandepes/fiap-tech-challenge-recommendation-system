@@ -1,3 +1,10 @@
 # Add patterns of files dvc should ignore, which could improve
 # the performance. Learn more at
 # https://dvc.org/doc/user-guide/dvcignore
+
+# The `src/reco_system/*/` directories are stage dependencies, so DVC hashes
+# everything inside them — including the bytecode CPython drops there. The
+# `.pyc` files are rewritten on every interpreter run, which made `dvc.lock`
+# go dirty after a pipeline that changed no source at all.
+__pycache__/
+*.py[cod]
