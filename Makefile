@@ -1,4 +1,5 @@
-.PHONY: install lint test validate train compare dvc-repro docker-train promote
+.PHONY: install lint test validate train compare leaderboard dvc-repro \
+	docker-train promote
 
 install:
 	uv sync --extra dev
@@ -23,6 +24,10 @@ train:
 compare:
 	uv run python scripts/download_dataset.py
 	uv run python scripts/compare_models.py
+
+# Prints the comparison from the runs already in MLflow. Read-only.
+leaderboard:
+	uv run python scripts/leaderboard.py
 
 dvc-repro:
 	uv run dvc repro
