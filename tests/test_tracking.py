@@ -1,5 +1,7 @@
 """Tests for the MLflow tracking integration, against a local file store."""
 
+import warnings
+
 import mlflow
 import pandas as pd
 
@@ -36,6 +38,23 @@ def test_log_dataset_records_the_input_on_the_run(tmp_path, monkeypatch) -> None
     client = mlflow.tracking.MlflowClient(tracking_uri=f"file://{tmp_path}")
     inputs = client.get_run(run_id).inputs.dataset_inputs
     assert [entry.dataset.name for entry in inputs] == ["train-fold"]
+
+
+def test_log_dataset_emits_no_warnings(tmp_path, monkeypatch) -> None:
+    # MLflow raises two unactionable UserWarnings on every dataset log (an
+    # ambiguous local source, and an integer-column serving hint). Both are
+    # muted by message; this pins that, so a future MLflow whose wording
+    # changes fails here instead of quietly reintroducing the noise.
+    monkeypatch.setenv("RECO_MLFLOW_TRACKING_URI", f"file://{tmp_path}")
+    frame = pd.DataFrame({"user_idx": [1, 2], "item_idx": [3, 4]})
+
+    start_run("test-run")
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        log_dataset(frame, source=tmp_path / "train.npz", name="train-fold")
+    mlflow.end_run()
+
+    assert [str(entry.message) for entry in caught] == []
 
 
 def test_start_run_and_log_params_writes_to_local_tracking_store(

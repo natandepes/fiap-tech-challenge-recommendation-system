@@ -1,6 +1,7 @@
 """Thin wrappers over the MLflow tracking API, driven by Settings."""
 
 import os
+import warnings
 from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
@@ -11,6 +12,33 @@ import pandas as pd
 from reco_system.config import Settings
 
 EXPERIMENT_NAME = "reco-system"
+
+#: UserWarnings MLflow raises on every single `log_dataset` call. Neither
+#: is actionable here, and neither can be avoided by passing different
+#: arguments — both were verified to fire for every path form (relative,
+#: absolute, `file://`). Muted narrowly, by message, so that any *other*
+#: warning MLflow raises still surfaces.
+_DATASET_LOGGING_NOISE = (
+    # MLflow registers two identically-named `LocalArtifactDatasetSource`
+    # classes (one for the empty URI scheme, one for `file`), so resolving
+    # any local path reports it as ambiguous between a class and itself.
+    "The specified dataset source can be interpreted in multiple ways",
+    # Schema inference hints that integer columns cannot represent missing
+    # values *when serving a model*. These columns are categorical indices
+    # in a logged dataset, never a model signature, so the hint misfires.
+    "Hint: Inferred schema contains integer column",
+)
+
+
+@contextmanager
+def _silence_dataset_logging_noise() -> Iterator[None]:
+    """Mutes the unactionable warnings MLflow raises when logging a dataset."""
+    with warnings.catch_warnings():
+        for message in _DATASET_LOGGING_NOISE:
+            warnings.filterwarnings(
+                "ignore", message=f"{message}.*", category=UserWarning
+            )
+        yield
 
 
 def start_run(run_name: str, tags: dict[str, str] | None = None) -> str:
@@ -82,8 +110,9 @@ def log_dataset(
         name: Dataset name shown in the MLflow UI.
         context: How the run used the data (e.g. "training", "eval").
     """
-    dataset = mlflow.data.from_pandas(frame, source=str(source), name=name)
-    mlflow.log_input(dataset, context=context)
+    with _silence_dataset_logging_noise():
+        dataset = mlflow.data.from_pandas(frame, source=str(source), name=name)
+        mlflow.log_input(dataset, context=context)
 
 
 def log_artifact(path: Path, artifact_path: str | None = None) -> None:
