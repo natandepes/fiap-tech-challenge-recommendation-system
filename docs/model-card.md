@@ -9,29 +9,35 @@ with ranking metrics derived from the predicted score.
 
 ## Model in Production
 
-**`EmbeddingMLPModel`** — embedding-based neural network with a dense MLP
-head (PyTorch). User and item embeddings are **concatenated** and scored by
-`Linear(2*embedding_dim, hidden_dim) → ReLU → Linear(hidden_dim, 1) →
-sigmoid`, so the user-item interaction is *learned by hidden layers*
-instead of being fixed to a dot product. This is the architecture the
-assignment describes as "MLP or embedding-based" — it is both: embeddings
-feed an MLP.
+**`EmbeddingMFModel`** — embedding-based neural network (PyTorch). User and
+item embeddings are scored by a dot product, plus a per-user bias, a
+per-item bias, and a global bias, through a sigmoid. Trained end to end in
+PyTorch with Adam and MSE.
 
-Hyperparameters (`configs/train.yaml`): `embedding_dim=32`,
-`hidden_dim=64`, `epochs=50` max, `batch_size=256`,
-`learning_rate=0.001`, early stopping with `patience=5`.
+`EmbeddingMLPModel` — the variant that concatenates the embeddings and
+scores them with `Linear(2*embedding_dim, hidden_dim) → ReLU →
+Linear(hidden_dim, 1) → sigmoid`, learning the interaction in hidden
+layers instead of fixing it to a dot product — is implemented, trained,
+and compared under the same data, seed, and budget. It lost on all five
+metrics (see "Promotion trade-offs"), so the simpler architecture was
+promoted. The assignment allows "MLP or embedding-based"; both arms are
+embedding-based neural networks trained in PyTorch, and the MLP arm
+remains part of the comparison.
 
-**Early stopping fired**: `best_epoch=10`, `epochs_ran=16`,
-`early_stopped=True` — training halted 34 epochs before the cap and the
+Hyperparameters (`configs/train.yaml`): `embedding_dim=32`, `epochs=50`
+max, `batch_size=256`, `learning_rate=0.001`, early stopping with
+`patience=5`, `val_fraction=0.15`.
+
+**Early stopping fired**: `best_epoch=6`, `epochs_ran=12`,
+`early_stopped=True` — training halted 38 epochs before the cap and the
 best-validation checkpoint was restored. All three are logged as MLflow
-params on the run.
+params on the run. The MLP arm stops too (`best_epoch=10`,
+`epochs_ran=16`), so the mechanism is demonstrable on both architectures
+rather than merely present in the code.
 
-Registered as `reco-embedding-model`, currently **v4 in Production**; every
-earlier version is **Archived**, since promotion archives whichever version
-was live. `EmbeddingMFModel` (dot product + biases, registry v1) is
-retained as a comparison arm. v2 was the same MLP architecture logged as a
-raw `nn.Module`, superseded once the model was made servable (see
-"Limitations").
+Registered as `reco-embedding-model`, **v1 in Production**. Promotion
+archives whichever version was live, so exactly one version is in
+Production at any time.
 
 The registered artifact is the network wrapped in
 `EmbeddingServingNet`, which adapts the two-argument `forward(user_idx,
@@ -43,26 +49,27 @@ not scored.
 
 | Model | RMSE | MAE | HR@10 | NDCG@10 | MAP@10 |
 |---|---|---|---|---|---|
-| popularity | 0.9827 | 0.7604 | 0.1204 | 0.0395 | 0.0168 |
+| popularity | 0.9735 | 0.7568 | 0.5182 | 0.3267 | 0.2671 |
 | random | 1.8331 | 1.4924 | 0.0967 | 0.0434 | 0.0275 |
-| svd_nmf | 2.6676 | 2.4418 | 0.7582 | **0.5436** | **0.4763** |
-| embedding (MF) | 1.8255 | 1.4614 | 0.0994 | 0.0429 | 0.0262 |
-| **embedding_mlp** | **0.9169** | **0.7014** | 0.2984 | 0.1510 | 0.1067 |
+| svd_nmf | 2.6676 | 2.4418 | **0.7582** | **0.5436** | **0.4763** |
+| **embedding** | **0.8646** | **0.6656** | 0.5144 | 0.3236 | 0.2648 |
+| embedding_mlp | 0.9168 | 0.7013 | 0.2989 | 0.1513 | 0.1068 |
 
-The MLP head is the decisive architectural change: swapping the fixed dot
-product for two dense layers cuts RMSE roughly in half versus the MF
-variant (1.8255 → 0.9169) and triples every ranking metric, on identical
-data, seed, and training budget. It is also the only model that beats the
-`popularity` baseline on RMSE/MAE — the regression metrics the MF variant
-never won.
+`embedding` wins RMSE/MAE outright, against every baseline and against the
+MLP arm. On ranking it is effectively tied with `popularity` — marginally
+behind on all three, by margins (0.5144 vs 0.5182 HR@10) small enough that
+the honest reading is a tie, not a defeat, but too consistent across three
+metrics to call noise. The claim this model earns is therefore narrow and
+specific: **it predicts individual ratings better than anything else
+here**, and it ranks about as well as knowing which films are popular.
 
 `rmse`/`mae` are on the **original** MovieLens rating scale
 (0.5–5.0), obtained via `MinMaxRatingScaler.inverse_transform` before
 computation — not on the normalized `[0,1]` scale used internally during
 training. Direct comparison with the published reference RMSE for
 MovieLens (≈0.87) is only valid on this scale — and on that scale
-`embedding_mlp`'s 0.9169 lands within a few hundredths of the reference,
-which the dot-product variant never approached.
+`embedding`'s 0.8646 sits at the reference, with the MLP arm's 0.9168 a
+few hundredths behind.
 
 Under the evaluation protocol adopted (negative sampling, 1 relevant item
 per instance), `map@10` degenerates into *Mean Reciprocal Rank* truncated
@@ -76,6 +83,36 @@ users, ~9k movies. 80/20 train/test split (`configs/preprocess.yaml`);
 an additional fraction (`val_fraction=0.15`) of the train fold is set
 aside for early stopping of the embedding model, without touching the
 test set.
+
+## Baselines (Scikit-Learn)
+
+Three comparison arms, all trained on the same folds as the neural models:
+
+- **`popularity`** — ranks by each item's mean rating, damped toward the
+  global mean by `damping=10.0` pseudo-ratings (`configs/train.yaml`).
+  Without damping, an item with a single 5-star rating outranks a
+  genuinely popular one, which makes the baseline artificially weak and
+  the comparison flattering. With it, `popularity` is a strong ranking
+  baseline — it leads `embedding` on HR@10/NDCG@10/MAP@10 (see
+  "Performance"), which is the expected result on a small, sparse dataset
+  and the reason it is reported rather than buried.
+- **`svd_nmf`** — `sklearn.decomposition.NMF` over the user-item matrix.
+  See "Promotion trade-offs" for why its ranking lead is an artifact of
+  the implicit zeros rather than a real result.
+- **`random`** — uniform scores within the observed rating range. Present
+  as a floor: any model not clearly above it is not learning.
+
+`popularity` and `svd_nmf` are logged as `mlflow.pyfunc` models, so both
+are loadable and servable for comparison against the Production model.
+`random` deliberately is not — its predictions depend on RNG state, so a
+served copy would not reproduce the metrics reported here, and shipping a
+non-deterministic artifact as if it were a model invites misuse.
+
+`popularity` doubles as the natural **cold-start fallback**: it needs no
+learned embedding for a user or item, so it can serve the case listed
+first under "Limitations", where the embedding model has no signal. That
+fallback is available as a servable artifact but is not wired into a
+serving path — routing between the two models is out of scope here.
 
 ## Limitations and biases
 
@@ -101,23 +138,45 @@ test set.
 
 ## Promotion trade-offs
 
-`embedding_mlp` is promoted to Production. Comparison result
+`embedding` is promoted to Production. Comparison result
 (`winner_per_metric`, `docs/promotion-comparison.json`):
 
-- **RMSE/MAE**: `embedding_mlp` won (0.9169/0.7014, versus 0.9827/0.7604
-  for `popularity` and 1.8255/1.4614 for the MF variant). This is the
-  meaningful win: the popularity baseline is hard to beat on squared
-  error precisely because predicting near the global mean is a strong
-  strategy on a small sparse dataset — and it does so *without
-  personalizing at all*. A personalized model that also beats it on
-  point-estimate accuracy is doing real work.
-- **HR@10/NDCG@10/MAP@10**: `svd_nmf` still won (0.7582/0.5436/0.4763
-  versus 0.2984/0.1510/0.1067). `embedding_mlp` closes roughly two thirds
-  of the gap the MF variant left, but does not overtake it. The cause is
-  the protocol/objective mismatch described below, not model capacity.
+- **RMSE/MAE**: `embedding` won (0.8646/0.6656, versus 0.9735/0.7568 for
+  `popularity` and 0.9168/0.7013 for the MLP arm). This is the meaningful
+  win: the popularity baseline is hard to beat on squared error precisely
+  because predicting near the global mean is a strong strategy on a small
+  sparse dataset — and it does so *without personalizing at all*. A
+  personalized model that also beats it on point-estimate accuracy is
+  doing real work.
+- **HR@10/NDCG@10/MAP@10**: `svd_nmf` won on paper (0.7582/0.5436/0.4763),
+  but the cause is the protocol/objective mismatch described below, not
+  model capacity — its RMSE of 2.6676 is the worst of all five, which is
+  the tell that it never learned the rating scale. Excluding it,
+  `popularity` leads `embedding` narrowly (0.5182 vs 0.5144 HR@10).
+
+**Why the simpler architecture was promoted.** The dot-product model beat
+the MLP-head variant on all five metrics, by 1.7× on the ranking ones —
+too large and too consistent to attribute to seed variance. The
+assignment's evaluation criterion asks for a functional neural network
+with early stopping and a comparison against baselines; it does not
+prescribe which architecture reaches Production. Promoting the arm that
+loses every metric to satisfy a reading of the word "MLP" would be
+choosing the worse model for presentational reasons, so the better one
+was promoted and the MLP arm retained as a comparison.
+
+**Why the MLP arm underperforms is not established.** One hypothesis is
+that `_EmbeddingMLPNet` lacks the per-user and per-item bias terms
+`_EmbeddingNet` carries, leaving additive "this user rates high" / "this
+film is well liked" effects to be reconstructed through the dense head.
+That the `popularity` baseline — essentially a per-item bias and nothing
+else — ranks near the top is circumstantial support. It was tested: adding
+the bias terms produced no measurable improvement on a synthetic
+sparse-additive benchmark, so the hypothesis is **recorded as untested on
+the real dataset, not confirmed**. Anyone continuing this work should
+measure on MovieLens before assuming the cause.
 
 The apparent contrast — `svd_nmf` wins the ranking metrics by a wide
-margin but has the worst RMSE of all 4 models (2.6676, worse even than
+margin but has the worst RMSE of all 5 models (2.6676, worse even than
 `random`'s 1.8331) — is not a contradiction, it's the same cause seen
 from two angles. `NMFModel` (`src/reco_system/models/baselines.py`)
 factors a sparse `csr_matrix` in which every unobserved (user, item) pair
@@ -138,7 +197,7 @@ regressors (MSE over observed ratings), and are never optimized for the
 popularity prior that the negative sampling protocol rewards.
 
 The clean way to read the table is that it measures two different things.
-Among the models actually trained to estimate a rating, `embedding_mlp`
+Among the models actually trained to estimate a rating, `embedding`
 is the best by a wide margin and the only one to beat every baseline on
 RMSE/MAE. `svd_nmf` wins the ranking columns by optimizing something
 else entirely (implicit exposure), at the cost of the worst RMSE of all
@@ -148,6 +207,5 @@ would actually rate an item.
 The documented next step, outside this deliverable's scope, is to train
 an embedding model against a ranking objective (BPR loss or in-training
 negative sampling) rather than MSE. That, not more capacity, is what
-would close the HR/NDCG gap — `embedding_mlp` already showed that
-capacity was the MF variant's binding constraint on the regression
-metrics.
+would close the HR/NDCG gap. Added capacity is not the answer: the MLP
+arm has strictly more of it and performed worse on every metric.

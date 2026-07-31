@@ -140,21 +140,38 @@ Stages 1, 2, and 3 complete.
 
 ## Results
 
-5 metrics × 5 models. The model in Production is **`embedding_mlp`** —
-user and item embeddings concatenated and scored by a dense MLP head
-(`Linear → ReLU → Linear → sigmoid`), trained with early stopping:
+5 metrics × 5 models. The model in Production is **`embedding`** — user
+and item embeddings plus per-user/per-item bias terms, scored by a dot
+product, trained with early stopping (stopped at epoch 12, best weights
+from epoch 6):
 
 | Model | RMSE | MAE | HR@10 | NDCG@10 | MAP@10 |
 |---|---|---|---|---|---|
-| popularity | 0.9827 | 0.7604 | 0.1204 | 0.0395 | 0.0168 |
+| popularity | 0.9735 | 0.7568 | 0.5182 | 0.3267 | 0.2671 |
 | random | 1.8331 | 1.4924 | 0.0967 | 0.0434 | 0.0275 |
-| svd_nmf | 2.6676 | 2.4418 | 0.7582 | **0.5436** | **0.4763** |
-| embedding (MF) | 1.8255 | 1.4614 | 0.0994 | 0.0429 | 0.0262 |
-| **embedding_mlp** | **0.9169** | **0.7014** | 0.2984 | 0.1510 | 0.1067 |
+| svd_nmf | 2.6676 | 2.4418 | **0.7582** | **0.5436** | **0.4763** |
+| **embedding** | **0.8646** | **0.6656** | 0.5144 | 0.3236 | 0.2648 |
+| embedding_mlp | 0.9168 | 0.7013 | 0.2989 | 0.1513 | 0.1068 |
 
-Replacing the dot product with an MLP head halves RMSE versus the MF
-variant on identical data, seed, and budget. See `docs/model-card.md` for
-the full reading, limitations, and promotion trade-offs.
+Two results worth reading carefully rather than at face value:
+
+- **`svd_nmf` leads the ranking metrics, but its RMSE of 2.6676 is the
+  worst of all five** — it never learned to predict on the rating scale
+  at all. The ranking protocol scores one held-out positive against 99
+  uniformly sampled negatives; against 99 obscure films, a model that has
+  merely absorbed which items are popular ranks well without
+  personalizing. This is an artifact of the evaluation setup, not a
+  baseline outperforming the neural network.
+- **`popularity` is a genuinely strong ranking baseline** and edges out
+  `embedding` on all three ranking metrics (0.5182 vs 0.5144 HR@10). The
+  neural model's real advantage is on RMSE/MAE, where it beats every
+  baseline by a clear margin — that is where modelling individual
+  preference, rather than item averages, actually pays.
+
+The simpler dot-product architecture beat the MLP-head variant on all
+five metrics. Both are implemented, trained, and compared; see
+`docs/model-card.md` for the full reading, limitations, and promotion
+trade-offs.
 
 ## Choosing which model to train
 
