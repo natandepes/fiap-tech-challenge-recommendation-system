@@ -6,6 +6,7 @@ Run with: uv run python scripts/evaluate_stage.py
 import json
 import logging
 import pickle
+from pathlib import Path
 
 import numpy as np
 import yaml
@@ -15,10 +16,19 @@ from reco_system.evaluation.metrics import regression_metrics
 from reco_system.evaluation.ranking import ranking_metrics
 from reco_system.features.pipeline import FittedEncoders
 from reco_system.models.base import RecommenderModel
-from reco_system.tracking.mlflow_utils import log_metrics, log_params, resume_run
+from reco_system.tracking.mlflow_utils import (
+    log_artifact,
+    log_metrics,
+    log_params,
+    resume_run,
+)
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
+
+#: DVC-tracked metrics file (`metrics:` in dvc.yaml), also logged as an
+#: artifact of the run that produced it.
+METRICS_PATH = Path("metrics.json")
 
 
 def _load_config() -> dict:
@@ -151,13 +161,16 @@ def _log_and_save(metrics: dict[str, float], eval_config: dict, run_id: str) -> 
         eval_config: Parsed `configs/evaluate.yaml`, logged as run params.
         run_id: The training run's MLflow `run_id` to resume and log into.
     """
+    with open(METRICS_PATH, "w") as metrics_file:
+        json.dump(metrics, metrics_file, indent=2)
+
     mlflow_metrics = {_mlflow_safe_name(name): value for name, value in metrics.items()}
     with resume_run(run_id):
         log_metrics(mlflow_metrics)
         log_params(eval_config)
-
-    with open("metrics.json", "w") as metrics_file:
-        json.dump(metrics, metrics_file, indent=2)
+        # The `@`-keyed file, alongside the `_at_`-keyed MLflow metrics, so
+        # each run carries its own metrics exactly as DVC reports them.
+        log_artifact(METRICS_PATH)
 
 
 def main() -> None:

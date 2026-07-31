@@ -140,7 +140,7 @@ def _log_training_history(history: dict) -> None:
         log_metrics(epoch_metrics, step=epoch)
 
 
-def _log_embedding_run(model, encoders_path, train_user_ids, train_item_ids) -> None:
+def _log_embedding_run(model, train_user_ids, train_item_ids) -> None:
     example = {"user_idx": train_user_ids[:5], "item_idx": train_item_ids[:5]}
     signature = infer_signature(example, model.predict(*example.values()))
     mlflow.pytorch.log_model(
@@ -150,7 +150,6 @@ def _log_embedding_run(model, encoders_path, train_user_ids, train_item_ids) -> 
         signature=signature,
         input_example=example,
     )
-    log_artifact(encoders_path, artifact_path="encoders")
     history = model.training_history
     _log_training_history(history)
     log_params(
@@ -268,8 +267,12 @@ def _log_run(
     log_params({"model_name": model_name, "seed": seed, **model_kwargs})
     _log_training_dataset(_train_dataset_path(settings), train_data)
     log_artifact(model_path)
+    # Every run carries the encoders, not just the neural ones: without
+    # them a pickled model's integer indices cannot be mapped back to
+    # user/movie ids, so a baseline run would not be self-contained.
+    log_artifact(encoders_path, artifact_path="encoders")
     if model_name in NEURAL_MODEL_NAMES:
-        _log_embedding_run(model, encoders_path, *train_data[:2])
+        _log_embedding_run(model, *train_data[:2])
     (settings.models_dir / "mlflow_run_id.txt").write_text(run_id)
     return run_id
 
