@@ -20,6 +20,7 @@ from reco_system.models.factory import (
     ModelFactory,
     build_model_kwargs,
 )
+from reco_system.models.serving import EmbeddingServingNet
 from reco_system.tracking.mlflow_utils import (
     log_artifact,
     log_dataset,
@@ -141,10 +142,16 @@ def _log_training_history(history: dict) -> None:
 
 
 def _log_embedding_run(model, train_user_ids, train_item_ids) -> None:
-    example = {"user_idx": train_user_ids[:5], "item_idx": train_item_ids[:5]}
-    signature = infer_signature(example, model.predict(*example.values()))
+    # A (batch, 2) array of index pairs, not a dict: MLflow's PyTorch
+    # flavor serves a module with a single tensor, so the net is wrapped
+    # and the example matches what a real scoring request looks like.
+    example = np.stack([train_user_ids[:5], train_item_ids[:5]], axis=1).astype(
+        np.int64
+    )
+    predictions = model.predict(train_user_ids[:5], train_item_ids[:5])
+    signature = infer_signature(example, predictions)
     mlflow.pytorch.log_model(
-        model.net,
+        EmbeddingServingNet(model.net),
         name="model",
         serialization_format="pickle",
         signature=signature,
