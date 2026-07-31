@@ -1,5 +1,5 @@
-.PHONY: install lint test validate train compare leaderboard dvc-repro \
-	docker-train promote
+.PHONY: install lint test validate train compare leaderboard promote mlflow clean \
+	docker-train
 
 install:
 	uv sync --extra dev
@@ -29,8 +29,22 @@ compare:
 leaderboard:
 	uv run python scripts/leaderboard.py
 
-dvc-repro:
-	uv run dvc repro
+# Registers the latest embedding-based run and promotes it to Production.
+promote:
+	uv run python scripts/promote_model.py
+
+# MLflow UI at http://localhost:5000. MLflow 3.x refuses a filesystem
+# tracking backend without the opt-in, so it is baked in here.
+mlflow:
+	MLFLOW_ALLOW_FILE_STORE=true uv run mlflow ui
+
+# Resets the pipeline's derived artifacts, so `make compare` can be shown
+# running from scratch. Deliberately never touches mlruns/: the tracked
+# runs are a graded deliverable and are gitignored, so they cannot be
+# recovered. The models/ glob spares the versioned .gitkeep/.gitignore.
+clean:
+	rm -rf data/processed data/raw/ml-latest-small .dvc/cache .dvc/tmp
+	rm -f models/*.pkl models/mlflow_run_id.txt
 
 docker-train:
 	mkdir -p models data/processed
@@ -39,6 +53,3 @@ docker-train:
 	docker cp $$train_cid:/app/dvc.lock ./dvc.lock && \
 	docker cp $$train_cid:/app/metrics.json ./metrics.json
 	docker compose down
-
-promote:
-	uv run python scripts/promote_model.py
