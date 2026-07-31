@@ -20,7 +20,7 @@ from reco_system.models.factory import (
     ModelFactory,
     build_model_kwargs,
 )
-from reco_system.models.serving import EmbeddingServingNet
+from reco_system.models.serving import BaselineServingModel, EmbeddingServingNet
 from reco_system.tracking.mlflow_utils import (
     log_artifact,
     log_dataset,
@@ -141,15 +141,54 @@ def _log_training_history(history: dict) -> None:
         log_metrics(epoch_metrics, step=epoch)
 
 
-def _log_embedding_run(model, train_user_ids, train_item_ids) -> None:
-    # A (batch, 2) array of index pairs, not a dict: MLflow's PyTorch
-    # flavor serves a module with a single tensor, so the net is wrapped
-    # and the example matches what a real scoring request looks like.
+def _scoring_example(model, train_user_ids, train_item_ids) -> tuple:
+    """Builds the input example and signature shared by every logged model.
+
+    A (batch, 2) array of index pairs, not a dict: MLflow's PyTorch flavor
+    serves a module with a single tensor, so the example matches what a
+    real scoring request looks like. The baselines reuse the same shape so
+    all five logged models answer the same payload.
+
+    Args:
+        model: The fitted model, called to infer the output schema.
+        train_user_ids: Train user indices, for the example rows.
+        train_item_ids: Train item indices, for the example rows.
+
+    Returns:
+        Tuple `(example, signature)`.
+    """
     example = np.stack([train_user_ids[:5], train_item_ids[:5]], axis=1).astype(
         np.int64
     )
     predictions = model.predict(train_user_ids[:5], train_item_ids[:5])
-    signature = infer_signature(example, predictions)
+    return example, infer_signature(example, predictions)
+
+
+def _log_baseline_run(model, train_user_ids, train_item_ids) -> None:
+    """Logs a fitted baseline as a `pyfunc` model.
+
+    The baselines have no MLflow flavor of their own, so without this they
+    reach the tracking server as a bare `model.pkl` artifact: recoverable
+    only with the `reco_system` package on hand, and with no recorded
+    signature or environment. `pyfunc` makes each baseline's metrics
+    reproducible from the run alone.
+
+    Args:
+        model: The fitted baseline to log.
+        train_user_ids: Train user indices, for the input example.
+        train_item_ids: Train item indices, for the input example.
+    """
+    example, signature = _scoring_example(model, train_user_ids, train_item_ids)
+    mlflow.pyfunc.log_model(
+        name="model",
+        python_model=BaselineServingModel(model),
+        signature=signature,
+        input_example=example,
+    )
+
+
+def _log_embedding_run(model, train_user_ids, train_item_ids) -> None:
+    example, signature = _scoring_example(model, train_user_ids, train_item_ids)
     mlflow.pytorch.log_model(
         EmbeddingServingNet(model.net),
         name="model",
@@ -280,6 +319,8 @@ def _log_run(
     log_artifact(encoders_path, artifact_path="encoders")
     if model_name in NEURAL_MODEL_NAMES:
         _log_embedding_run(model, *train_data[:2])
+    else:
+        _log_baseline_run(model, *train_data[:2])
     (settings.models_dir / "mlflow_run_id.txt").write_text(run_id)
     return run_id
 
