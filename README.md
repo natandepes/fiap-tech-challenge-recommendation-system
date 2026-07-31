@@ -1,9 +1,16 @@
 # Reco System — Tech Challenge Phase 2 (FIAP PosTech ML)
 
 Embedding-based (PyTorch) product recommendation system, trained on the
-MovieLens dataset. The model in Production is a neural network whose user
-and item embeddings feed a dense MLP head. See `CLAUDE.md` for the full
-project context and the 4 development stages.
+MovieLens dataset. Two neural architectures are implemented and compared:
+`embedding`, which scores a user-item pair by the dot product of their
+learned embeddings plus per-entity bias terms, and `embedding_mlp`, which
+concatenates the same embeddings and scores them with a dense MLP head.
+Both train with early stopping and are compared against three
+Scikit-Learn baselines; the dot-product arm won on all five metrics and is
+the one promoted to Production.
+
+Full modelling rationale, results and limitations: `docs/model-card.md`.
+Problem framing and success criteria: `docs/ml-canvas.md`.
 
 ## Setup
 
@@ -35,6 +42,28 @@ make validate
 
 The script checks the Python version, the `torch`/`scikit-learn`/`mlflow`/`numpy`
 installation, and that configuration via `Settings` loads correctly.
+
+## Architecture
+
+The package lives in `src/reco_system/`, one subpackage per
+responsibility: `config/` (Pydantic Settings), `data/` (ingestion and
+splitting), `features/` (encoders and scalers), `models/` (architectures),
+`training/` (the loop and early stopping), `evaluation/` (metrics), and
+`tracking/` (MLflow). The `scripts/` at the root are thin entry points —
+each DVC stage is one script that wires the package together and owns no
+logic of its own.
+
+Three design patterns carry the extension points:
+
+| Pattern | Where | What it buys |
+|---|---|---|
+| **Factory** | `models/factory.py` — `ModelFactory.create(name)` over a `_registry` dict, extensible via `register()` | `train_stage.py` names a model in `configs/train.yaml` and never imports a concrete class, so adding an architecture touches no training code |
+| **Strategy** | `features/base.py` — `PreprocessingStrategy` (ABC), implemented by `CategoricalIdEncoder` and `MinMaxRatingScaler` | ID encoding and rating normalization are swappable behind one `fit`/`transform` contract |
+| **Template Method** | `training/loop.py` — `TrainingLoop.run()` is the fixed skeleton; `EmbeddingTrainingLoop` fills the hooks | `prepare_data → (train_epoch → validate → log_metrics → early_stopping_check) → restore_best_weights` is written once; a new architecture overrides hooks, never the control flow |
+
+`models/base.py` defines the `RecommenderModel` contract that both the
+PyTorch models and the Scikit-Learn baselines satisfy, which is why the
+evaluation and tracking code treats all five models identically.
 
 ## Pipeline (DVC)
 

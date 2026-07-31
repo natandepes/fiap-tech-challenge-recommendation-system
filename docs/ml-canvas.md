@@ -6,7 +6,8 @@ Recommend relevant products (movies, in the MovieLens dataset used as an
 e-commerce proxy) to each user based on their interaction history,
 increasing engagement/conversion without requiring content metadata —
 the signal is purely collaborative (learned user and item embeddings,
-scored by a dense MLP head).
+scored by a dot product with per-entity bias terms; an MLP-head variant
+is implemented and compared against it).
 
 ## Data sources
 

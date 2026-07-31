@@ -35,9 +35,19 @@ params on the run. The MLP arm stops too (`best_epoch=10`,
 `epochs_ran=16`), so the mechanism is demonstrable on both architectures
 rather than merely present in the code.
 
-Registered as `reco-embedding-model`, **v5 in Production**. Promotion
+Registered as `reco-embedding-model`, in stage **Production**. Promotion
 archives whichever version was live, so exactly one version is in
 Production at any time.
+
+Version numbers are deliberately not cited here. The Registry lives in the
+MLflow backend (`mlruns/`, gitignored — see the README), not in the
+repository, so the version a reader observes depends on how many times
+`make promote` has run in *their* backend: on the authors' machine this
+model is v5, on a fresh clone the same command produces v1. What is
+reproducible is the procedure and its outcome — the promoted model is
+always the most recent `embedding`/`embedding_mlp` run, and the comparison
+that justified promoting it is versioned in
+`docs/promotion-comparison.json`.
 
 The registered artifact is the network wrapped in
 `EmbeddingServingNet`, which adapts the two-argument `forward(user_idx,
@@ -132,7 +142,7 @@ serving path — routing between the two models is out of scope here.
   remains out of scope.
 - **Registry API**: promotion uses `transition_model_version_stage`
   (Staging/Production), an API deprecated since MLflow 2.9 in favor of
-  aliases — a deliberate choice to follow the CLAUDE.md/PDF terminology
+  aliases — a deliberate choice to follow the assignment's terminology
   ("Staging → Production"), verified as functional on the version pinned
   in `uv.lock` (mlflow 3.14.0): deprecated, not removed.
 
