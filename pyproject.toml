@@ -26,6 +26,18 @@ dev = [
     "pre-commit>=3.7",
 ]
 
+# The default PyPI `torch` wheel bundles the CUDA runtime (the `nvidia-*`
+# packages plus `triton`, ~3.4 GB). `EmbeddingMFModel` pins
+# `torch.device("cpu")`, and no deployment target here exposes a GPU, so
+# that payload is never executed — it only inflates the Docker image.
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
+
+[tool.uv.sources]
+torch = [{ index = "pytorch-cpu", marker = "sys_platform == 'linux'" }]
+
 [tool.ruff]
 line-length = 88
 target-version = "py312"
