@@ -57,7 +57,15 @@ def compare_models(metrics_by_model: dict[str, dict[str, float]]) -> dict:
             given.
     """
     _reject_thin_comparison(metrics_by_model)
-    all_metrics = {metric for values in metrics_by_model.values() for metric in values}
+    # `dict.fromkeys` and not a set: set iteration order for strings shifts
+    # with each interpreter's hash seed, which reordered the keys of the
+    # versioned `docs/promotion-comparison.json` on every promotion — a diff
+    # that looked like a result change and never was.
+    all_metrics = list(
+        dict.fromkeys(
+            metric for values in metrics_by_model.values() for metric in values
+        )
+    )
     winner_per_metric = {}
     for metric in all_metrics:
         candidates = {name: values[metric] for name, values in metrics_by_model.items()}

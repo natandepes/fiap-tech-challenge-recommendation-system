@@ -37,10 +37,10 @@
     }
   },
   "winner_per_metric": {
-    "ndcg@10": "svd_nmf",
-    "map@10": "svd_nmf",
+    "rmse": "embedding",
     "mae": "embedding",
     "hr@10": "svd_nmf",
-    "rmse": "embedding"
+    "ndcg@10": "svd_nmf",
+    "map@10": "svd_nmf"
   }
 }
