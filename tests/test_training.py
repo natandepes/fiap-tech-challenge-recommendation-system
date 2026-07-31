@@ -71,7 +71,7 @@ def _make_net_with_init_hook(sentinel: float) -> nn.Module:
     """Builds a net whose `init_weights()` hook sets every embedding weight.
 
     The sentinel is unreachable by `nn.Embedding.reset_parameters()`, which
-    samples N(0, 1) — so seeing it proves the hook ran, and seeing it on
+    samples N(0, 1), so seeing it proves the hook ran, and seeing it on
     *every* entry proves the hook ran after the submodule reset.
     """
 
@@ -135,7 +135,7 @@ def test_embedding_training_loop_keeps_trained_weights_without_val_data() -> Non
     """Regression: a `val_data=None` run used to restore its own init.
 
     `prepare_data` seeded `_best_state_dict` with the initial weights, and
-    with no validation fold nothing ever replaced it — so
+    with no validation fold nothing ever replaced it, so
     `restore_best_weights` undid every epoch and returned an untrained net,
     while `history["train_loss"]` still showed a healthy decrease.
     """
@@ -187,7 +187,7 @@ def test_prepare_data_reapplies_the_init_weights_hook() -> None:
 
     `_reset_net_parameters` calls `reset_parameters()` on every submodule,
     which restores torch's defaults over whatever the constructor did. That
-    silently disabled `_EmbeddingNet`'s de-saturating init — the model kept
+    silently disabled `_EmbeddingNet`'s de-saturating init: the model kept
     training from N(0, 1) and scored at the `random` baseline, with no test
     or lint failure to show for it.
     """

@@ -1,1 +1,1 @@
-"""Training loop (Template Method) — implemented in Etapa 4."""
+"""Training loop (Template Method), implemented in Etapa 4."""

@@ -42,7 +42,7 @@ data/raw/*
 !data/raw/*.dvc
 data/processed/
 
-# DVC remote local (demonstração — trocar por S3 é só config, sem mudança de código)
+# DVC remote local (demonstração: trocar por S3 é só config, sem mudança de código)
 .dvc-remote/
 
 # Cobertura de testes e cache

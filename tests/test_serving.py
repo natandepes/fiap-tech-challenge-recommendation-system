@@ -109,7 +109,7 @@ def test_logged_baseline_round_trips_through_mlflow(tmp_path, monkeypatch) -> No
     """The adapter passing unit tests is not proof the logged model loads.
 
     Logging a `pyfunc` is where the signature, the input example and the
-    inferred environment are actually exercised — so this scores the model
+    inferred environment are actually exercised, so this scores the model
     the way a serving request would, after a real log/load round trip.
     """
     monkeypatch.setenv("MLFLOW_ALLOW_FILE_STORE", "true")

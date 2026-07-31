@@ -7,7 +7,7 @@ stage transition, nothing written to disk. Use it to inspect where the
 models stand before deciding whether to promote.
 
 Reports the most recent run per model, so it reflects whatever is in
-`mlruns/` — run `make compare` first if you want all 5 trained from the
+`mlruns/`; run `make compare` first if you want all 5 trained from the
 same pipeline state.
 """
 
@@ -43,7 +43,7 @@ def main() -> None:
     logger.info(
         "Model comparison (best per metric in bold):\n%s", format_table(comparison)
     )
-    logger.info("Registry untouched — run `make promote` to register a model.")
+    logger.info("Registry untouched; run `make promote` to register a model.")
 
 
 if __name__ == "__main__":

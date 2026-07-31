@@ -4,7 +4,7 @@ Run with: uv run python scripts/download_dataset.py
 
 Downloads `ml-latest-small.zip` from GroupLens and extracts it to
 `data/raw/ml-latest-small/`. Idempotent: if the dataset is already present,
-does nothing. Not a DVC pipeline stage — run manually once, before `dvc add`.
+does nothing. Not a DVC pipeline stage: run manually once, before `dvc add`.
 """
 
 import logging
@@ -25,7 +25,7 @@ MARKER_FILE = DATASET_DIR / "ratings.csv"
 def download_and_extract() -> None:
     """Download and extract the dataset if it is not already present."""
     if MARKER_FILE.exists():
-        logger.info("%s already exists — dataset already downloaded.", MARKER_FILE)
+        logger.info("%s already exists; dataset already downloaded.", MARKER_FILE)
         return
 
     RAW_DIR.mkdir(parents=True, exist_ok=True)

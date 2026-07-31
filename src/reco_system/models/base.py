@@ -21,7 +21,7 @@ class RecommenderModel(ABC):
 
         Subclasses may accept additional keyword-only parameters with a
         default of `None` (e.g. `EmbeddingMFModel` accepts `val_user_ids`/
-        `val_item_ids`/`val_ratings` to enable early stopping) — this base
+        `val_item_ids`/`val_ratings` to enable early stopping); this base
         signature is the contract every caller can rely on; extra kwargs
         are opt-in extensions, never required.
 

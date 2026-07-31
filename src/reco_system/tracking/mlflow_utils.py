@@ -15,7 +15,7 @@ EXPERIMENT_NAME = "reco-system"
 
 #: UserWarnings MLflow raises on every single `log_dataset` call. Neither
 #: is actionable here, and neither can be avoided by passing different
-#: arguments — both were verified to fire for every path form (relative,
+#: arguments: both were verified to fire for every path form (relative,
 #: absolute, `file://`). Muted narrowly, by message, so that any *other*
 #: warning MLflow raises still surfaces.
 _DATASET_LOGGING_NOISE = (
@@ -100,7 +100,7 @@ def log_dataset(
     """Log the dataset a run was fitted on, as an MLflow dataset input.
 
     Populates the run's Datasets tab, tying each run to a digest of the
-    data it saw — so a run stays interpretable even after the pipeline
+    data it saw, so a run stays interpretable even after the pipeline
     regenerates `data/processed/`.
 
     Args:

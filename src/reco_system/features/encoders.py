@@ -55,7 +55,7 @@ class CategoricalIdEncoder(PreprocessingStrategy):
         """Returns the full vocabulary of encoded indices learned in `fit`.
 
         Returns:
-            Sorted array of contiguous encoded indices (0..n-1) — the same
+            Sorted array of contiguous encoded indices (0..n-1), the same
             index space used for embedding-table lookups, not raw IDs.
         """
         return np.array(sorted(self._id_to_index.values()))

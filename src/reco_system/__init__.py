@@ -1,1 +1,1 @@
-"""Product recommendation system — FIAP PosTech Tech Challenge 2."""
+"""Product recommendation system for the FIAP PosTech Tech Challenge 2."""

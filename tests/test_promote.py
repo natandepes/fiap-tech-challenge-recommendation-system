@@ -32,7 +32,7 @@ def test_compare_models_picks_max_winner_for_ranking_metrics() -> None:
 
 def test_compare_models_picks_min_winner_for_error_metrics() -> None:
     # embedding has the *higher* rmse/mae but would win if direction were
-    # (wrongly) treated as "higher is better" — this must not happen.
+    # (wrongly) treated as "higher is better"; this must not happen.
     metrics_by_model = {
         "popularity": {
             "rmse": 0.5,

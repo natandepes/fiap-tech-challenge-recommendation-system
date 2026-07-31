@@ -61,12 +61,12 @@ def _training_order(configured_model: str) -> list[str]:
 
     Training it last means that once `configs/train.yaml` is restored, the
     workspace artifacts (`dvc.lock`, `models/model.pkl`,
-    `models/mlflow_run_id.txt`) already match the restored config — so the
+    `models/mlflow_run_id.txt`) already match the restored config, so the
     pipeline is not left out of date, and a follow-up `make promote`
     promotes the model the config actually names.
 
     An unrecognized `configured_model` simply leaves the default order
-    untouched — `_train_every_model` would fail on it anyway.
+    untouched; `_train_every_model` would fail on it anyway.
 
     Args:
         configured_model: The `model_name` from `configs/train.yaml`.

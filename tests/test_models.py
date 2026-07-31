@@ -22,7 +22,7 @@ def _low_rank_ratings(num_users: int = 40, num_items: int = 30, rank: int = 3):
 
     Structure a matrix-factorization model can actually recover, so failing
     to beat the constant-mean predictor on it means the model is not
-    learning — not that the task was impossible.
+    learning, not that the task was impossible.
     """
     rng = np.random.default_rng(0)
     user_factors = rng.normal(size=(num_users, rank))
@@ -274,7 +274,7 @@ def test_popularity_model_ranks_well_rated_item_below_a_popular_one() -> None:
     """A single 5.0 must not outrank an item many users rated highly.
 
     The catalog filler matters: damping pulls toward the *global* mean, so
-    the effect only shows when that mean sits below both items — as it does
+    the effect only shows when that mean sits below both items, as it does
     on any real catalog, where most items are unremarkable.
     """
     filler_items = np.arange(100, 150)
@@ -286,7 +286,7 @@ def test_popularity_model_ranks_well_rated_item_below_a_popular_one() -> None:
     lucky_score, popular_score = model.predict(user_ids[:2], np.array([10, 20]))
 
     assert popular_score > lucky_score
-    # The plain per-item mean gets this backwards — that was the defect.
+    # The plain per-item mean gets this backwards; that was the defect.
     undamped = PopularityModel(damping=0.0).fit(user_ids, item_ids, ratings)
     assert undamped.predict(user_ids[:2], np.array([10, 20]))[0] == pytest.approx(5.0)
 

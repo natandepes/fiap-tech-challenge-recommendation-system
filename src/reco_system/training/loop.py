@@ -151,8 +151,8 @@ class EmbeddingTrainingLoop(TrainingLoop):
         Resetting submodules restores *torch's* defaults, which would also
         wipe out any custom initialization the architecture applied in its
         constructor. So an architecture that needs a non-default init
-        exposes it as an `init_weights()` hook, re-applied here afterwards
-        — that keeps determinism without making custom init impossible.
+        exposes it as an `init_weights()` hook, re-applied here afterwards;
+        that keeps determinism without making custom init impossible.
         """
         for module in self.net.modules():
             reset_fn = getattr(module, "reset_parameters", None)

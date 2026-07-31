@@ -1,7 +1,7 @@
 """Manual script: promote the latest embedding run to the MLflow Registry.
 
 Run with: uv run python scripts/promote_model.py (or `make promote`).
-Not part of dvc.yaml — promotion is a deliberate decision, not a pipeline
+Not part of dvc.yaml: promotion is a deliberate decision, not a pipeline
 side effect. See README for the two valid tracking-URI flows (local vs.
 Docker Compose).
 """

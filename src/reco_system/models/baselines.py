@@ -16,8 +16,8 @@ class PopularityModel(RecommenderModel):
     single 5.0 outranks one with 300 ratings averaging 4.2, so the ranking
     metrics end up dominated by obscure items and score near `RandomModel`.
     Damping toward the global mean, `(n*item_mean + m*global_mean) /
-    (n + m)`, makes the score count-aware — an item needs *both* a high
-    mean and enough ratings to reach the top — while staying on the rating
+    (n + m)`, makes the score count-aware (an item needs *both* a high
+    mean and enough ratings to reach the top) while staying on the rating
     scale, so RMSE/MAE remain meaningful.
 
     Limitation: an item never seen during `fit` falls back to the global

@@ -1,11 +1,11 @@
 """Adapters that make the recommendation models servable through MLflow.
 
-Both adapters expose the same payload — a `(batch, 2)` array of
-`(user_idx, item_idx)` pairs — so every logged model answers a scoring
+Both adapters expose the same payload, a `(batch, 2)` array of
+`(user_idx, item_idx)` pairs, so every logged model answers a scoring
 request the same way, whichever flavor it was logged under.
 
 `EmbeddingServingNet` covers the PyTorch flavor. Both `_EmbeddingNet` and
-`_EmbeddingMLPNet` take `forward(user_idx, item_idx)` — two Long tensors.
+`_EmbeddingMLPNet` take `forward(user_idx, item_idx)`, two Long tensors.
 MLflow's PyTorch flavor calls the module with a *single* tensor
 (`self.pytorch_model(input_tensor)`) and, for a DataFrame payload, casts
 it to `float32` first. Logging a raw net therefore produces a registered
@@ -14,7 +14,7 @@ outright, and any two-column payload would reach a `forward` expecting
 two arguments.
 
 `BaselineServingModel` covers the scikit-learn baselines, which have no
-native MLflow flavor of their own — they are plain `RecommenderModel`
+native MLflow flavor of their own; they are plain `RecommenderModel`
 implementations, so `pyfunc` is what turns them into a logged model that
 carries a signature and a pinned environment.
 """
@@ -70,7 +70,7 @@ class EmbeddingServingNet(nn.Module):
         Args:
             pairs: Tensor of shape `(batch, 2)`, column 0 the encoded user
                 index and column 1 the encoded item index. Any numeric
-                dtype is accepted — MLflow casts DataFrame payloads to
+                dtype is accepted: MLflow casts DataFrame payloads to
                 float, so the columns are cast back to Long here.
 
         Returns:
@@ -88,7 +88,7 @@ class BaselineServingModel(mlflow.pyfunc.PythonModel):
     """Wraps a fitted baseline behind MLflow's `pyfunc` calling convention.
 
     The baselines are ordinary `RecommenderModel` objects, not estimators
-    of a flavor MLflow knows how to log on its own — `NMFModel` holds the
+    of a flavor MLflow knows how to log on its own; `NMFModel` holds the
     factor matrices rather than the `sklearn.decomposition.NMF` it fitted
     them with. `pyfunc` is what gives them a logged model with a recorded
     signature and environment, so a run's headline metric can be

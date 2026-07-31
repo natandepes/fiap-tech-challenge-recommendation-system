@@ -3,7 +3,7 @@
 Protocol: for each (user, relevant item) row in the test set (rating >=
 `relevance_threshold`), sample `n_negatives` items unseen by that user in
 train or test, rank the 1+n_negatives candidates by `model.predict()`, and
-average HR/NDCG/MAP across all such instances (not per-user) — the
+average HR/NDCG/MAP across all such instances (not per-user), the
 standard NCF/leave-one-out style evaluation. With exactly one relevant item
 per instance, `map@10` degenerates to Mean Reciprocal Rank truncated at 10.
 """

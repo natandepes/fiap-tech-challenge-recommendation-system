@@ -2,9 +2,9 @@
 
 Two architectures share the same training plumbing (`_BaseEmbeddingModel`):
 
-- `EmbeddingMFModel` — neural matrix factorization: the score is the dot
+- `EmbeddingMFModel` (neural matrix factorization): the score is the dot
   product of the user/item embeddings plus learned biases.
-- `EmbeddingMLPModel` — the embeddings are concatenated and scored by a
+- `EmbeddingMLPModel`: the embeddings are concatenated and scored by a
   dense MLP head, so the interaction between user and item is learned by
   hidden layers instead of being fixed to a dot product.
 """
@@ -45,7 +45,7 @@ class _EmbeddingNet(nn.Module):
         dot product starts at std ~5.7 and ~41% of pairs land beyond
         sigmoid's 0.01/0.99 tails. Paired with `MSELoss`, those pairs
         contribute a near-zero gradient and the model never leaves its
-        initialization — it scored at the `random` baseline before this.
+        initialization; it scored at the `random` baseline before this.
         The MLP head (`_EmbeddingMLPNet`) never had the problem: `Linear`
         inits to +/-1/sqrt(fan_in), which keeps the pre-activation small.
 
@@ -84,7 +84,7 @@ class _EmbeddingMLPNet(nn.Module):
     product: the concatenated embeddings pass through
     `Linear -> ReLU -> Linear`, so the network can learn a non-linear
     interaction. This is the "MLP over the concatenation of embeddings"
-    architecture — embedding-based *and* an MLP, not one instead of the other.
+    architecture: embedding-based *and* an MLP, not one instead of the other.
     """
 
     def __init__(
@@ -131,8 +131,8 @@ class _BaseEmbeddingModel(RecommenderModel):
     no-grad prediction, MLflow-facing `net` property) is inherited.
 
     Limitation (cold-start): a user/item index present only in the encoder
-    vocabulary (never seen during `fit`) is a valid lookup — `predict()`
-    will not raise `IndexError` — but its embedding stays at its random
+    vocabulary (never seen during `fit`) is a valid lookup (`predict()`
+    will not raise `IndexError`), but its embedding stays at its random
     initialization, carrying no learned signal.
     """
 
@@ -248,7 +248,7 @@ class EmbeddingMFModel(_BaseEmbeddingModel):
 
         Args:
             num_users: Size of the user embedding table (encoder vocabulary
-                size, via `known_indices()` — not the train-fold count).
+                size, via `known_indices()`; not the train-fold count).
             num_items: Size of the item embedding table, same rationale.
             embedding_dim: Size of each embedding vector.
             epochs: Maximum training epochs.
@@ -288,7 +288,7 @@ class EmbeddingMLPModel(_BaseEmbeddingModel):
 
         Args:
             num_users: Size of the user embedding table (encoder vocabulary
-                size, via `known_indices()` — not the train-fold count).
+                size, via `known_indices()`; not the train-fold count).
             num_items: Size of the item embedding table, same rationale.
             embedding_dim: Size of each embedding vector.
             hidden_dim: Width of the MLP's hidden layer.

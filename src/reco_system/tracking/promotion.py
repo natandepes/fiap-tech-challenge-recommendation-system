@@ -59,7 +59,7 @@ def compare_models(metrics_by_model: dict[str, dict[str, float]]) -> dict:
     _reject_thin_comparison(metrics_by_model)
     # `dict.fromkeys` and not a set: set iteration order for strings shifts
     # with each interpreter's hash seed, which reordered the keys of the
-    # versioned `docs/promotion-comparison.json` on every promotion — a diff
+    # versioned `docs/promotion-comparison.json` on every promotion: a diff
     # that looked like a result change and never was.
     all_metrics = list(
         dict.fromkeys(

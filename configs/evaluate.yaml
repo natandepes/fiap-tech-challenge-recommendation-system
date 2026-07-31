@@ -1,7 +1,7 @@
 # `seed` here is independent from configs/train.yaml's seed: this one
 # seeds negative sampling for ranking metrics; that one seeds model
 # training (weight init, batch shuffle, validation split). Deliberately
-# duplicated, not consolidated — they measure different reproducibility
+# duplicated, not consolidated: they measure different reproducibility
 # axes and should be tunable independently.
 k: 10
 n_negatives: 99
