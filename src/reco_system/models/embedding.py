@@ -1,4 +1,13 @@
-"""Embedding-based neural matrix factorization model (PyTorch)."""
+"""Embedding-based neural recommendation models (PyTorch).
+
+Two architectures share the same training plumbing (`_BaseEmbeddingModel`):
+
+- `EmbeddingMFModel` — neural matrix factorization: the score is the dot
+  product of the user/item embeddings plus learned biases.
+- `EmbeddingMLPModel` — the embeddings are concatenated and scored by a
+  dense MLP head, so the interaction between user and item is learned by
+  hidden layers instead of being fixed to a dot product.
+"""
 
 from typing import Self
 
@@ -47,8 +56,58 @@ class _EmbeddingNet(nn.Module):
         return torch.sigmoid(dot + bias)
 
 
-class EmbeddingMFModel(RecommenderModel):
-    """Neural matrix factorization: dot(user_emb, item_emb) + biases.
+class _EmbeddingMLPNet(nn.Module):
+    """User/item embeddings concatenated, scored by a dense MLP head.
+
+    Unlike `_EmbeddingNet`, the user-item interaction is not fixed to a dot
+    product: the concatenated embeddings pass through
+    `Linear -> ReLU -> Linear`, so the network can learn a non-linear
+    interaction. This is the "MLP over the concatenation of embeddings"
+    architecture — embedding-based *and* an MLP, not one instead of the other.
+    """
+
+    def __init__(
+        self, num_users: int, num_items: int, embedding_dim: int, hidden_dim: int
+    ) -> None:
+        """Builds the embedding tables and the dense head.
+
+        Args:
+            num_users: Number of rows in the user embedding table.
+            num_items: Number of rows in the item embedding table.
+            embedding_dim: Size of each embedding vector.
+            hidden_dim: Width of the MLP's hidden layer.
+        """
+        super().__init__()
+        self.user_embedding = nn.Embedding(num_users, embedding_dim)
+        self.item_embedding = nn.Embedding(num_items, embedding_dim)
+        self.mlp = nn.Sequential(
+            nn.Linear(2 * embedding_dim, hidden_dim),
+            nn.ReLU(),
+            nn.Linear(hidden_dim, 1),
+        )
+
+    def forward(self, user_idx: torch.Tensor, item_idx: torch.Tensor) -> torch.Tensor:
+        """Scores each (user, item) pair in [0, 1].
+
+        Args:
+            user_idx: LongTensor of encoded user indices, shape (batch,).
+            item_idx: LongTensor of encoded item indices, shape (batch,).
+
+        Returns:
+            FloatTensor of scores in [0, 1], shape (batch,).
+        """
+        features = torch.cat(
+            (self.user_embedding(user_idx), self.item_embedding(item_idx)), dim=-1
+        )
+        return torch.sigmoid(self.mlp(features)).squeeze(-1)
+
+
+class _BaseEmbeddingModel(RecommenderModel):
+    """Training/prediction plumbing shared by the embedding architectures.
+
+    Subclasses build the concrete `nn.Module` and hand it to `__init__`;
+    everything else (early-stopped training via `EmbeddingTrainingLoop`,
+    no-grad prediction, MLflow-facing `net` property) is inherited.
 
     Limitation (cold-start): a user/item index present only in the encoder
     vocabulary (never seen during `fit`) is a valid lookup — `predict()`
@@ -58,28 +117,23 @@ class EmbeddingMFModel(RecommenderModel):
 
     def __init__(
         self,
-        num_users: int,
-        num_items: int,
+        net: nn.Module,
         *,
-        embedding_dim: int = 32,
-        epochs: int = 50,
-        batch_size: int = 256,
-        learning_rate: float = 0.001,
-        patience: int = 5,
-        seed: int = 42,
+        epochs: int,
+        batch_size: int,
+        learning_rate: float,
+        patience: int,
+        seed: int,
     ) -> None:
-        """Builds the network and stores training hyperparameters.
+        """Stores the network and the training hyperparameters.
 
         Args:
-            num_users: Size of the user embedding table (encoder vocabulary
-                size, via `known_indices()` — not the train-fold count).
-            num_items: Size of the item embedding table, same rationale.
-            embedding_dim: Size of each embedding vector.
+            net: The architecture to train, built by the subclass.
             epochs: Maximum training epochs, forwarded to the training loop.
             batch_size: Mini-batch size, forwarded to the training loop.
             learning_rate: Adam learning rate, forwarded to the training loop.
             patience: Early-stopping patience, forwarded to the training loop.
-            seed: Seed for network init and the training loop's determinism.
+            seed: Seed for the training loop's determinism.
         """
         self._epochs = epochs
         self._batch_size = batch_size
@@ -87,8 +141,7 @@ class EmbeddingMFModel(RecommenderModel):
         self._patience = patience
         self._seed = seed
         self._device = torch.device("cpu")
-        torch.manual_seed(seed)
-        self._net = _EmbeddingNet(num_users, num_items, embedding_dim).to(self._device)
+        self._net = net.to(self._device)
         self.training_history: dict[str, list[float] | int] = {}
 
     @property
@@ -153,3 +206,83 @@ class EmbeddingMFModel(RecommenderModel):
                 torch.as_tensor(item_ids, dtype=torch.long, device=self._device),
             )
         return scores.cpu().numpy()
+
+
+class EmbeddingMFModel(_BaseEmbeddingModel):
+    """Neural matrix factorization: dot(user_emb, item_emb) + biases."""
+
+    def __init__(
+        self,
+        num_users: int,
+        num_items: int,
+        *,
+        embedding_dim: int = 32,
+        epochs: int = 50,
+        batch_size: int = 256,
+        learning_rate: float = 0.001,
+        patience: int = 5,
+        seed: int = 42,
+    ) -> None:
+        """Builds the dot-product network and stores its hyperparameters.
+
+        Args:
+            num_users: Size of the user embedding table (encoder vocabulary
+                size, via `known_indices()` — not the train-fold count).
+            num_items: Size of the item embedding table, same rationale.
+            embedding_dim: Size of each embedding vector.
+            epochs: Maximum training epochs.
+            batch_size: Mini-batch size.
+            learning_rate: Adam learning rate.
+            patience: Early-stopping patience.
+            seed: Seed for network init and the training loop's determinism.
+        """
+        torch.manual_seed(seed)
+        super().__init__(
+            _EmbeddingNet(num_users, num_items, embedding_dim),
+            epochs=epochs,
+            batch_size=batch_size,
+            learning_rate=learning_rate,
+            patience=patience,
+            seed=seed,
+        )
+
+
+class EmbeddingMLPModel(_BaseEmbeddingModel):
+    """Embeddings concatenated and scored by a dense MLP head."""
+
+    def __init__(
+        self,
+        num_users: int,
+        num_items: int,
+        *,
+        embedding_dim: int = 32,
+        hidden_dim: int = 64,
+        epochs: int = 50,
+        batch_size: int = 256,
+        learning_rate: float = 0.001,
+        patience: int = 5,
+        seed: int = 42,
+    ) -> None:
+        """Builds the MLP-head network and stores its hyperparameters.
+
+        Args:
+            num_users: Size of the user embedding table (encoder vocabulary
+                size, via `known_indices()` — not the train-fold count).
+            num_items: Size of the item embedding table, same rationale.
+            embedding_dim: Size of each embedding vector.
+            hidden_dim: Width of the MLP's hidden layer.
+            epochs: Maximum training epochs.
+            batch_size: Mini-batch size.
+            learning_rate: Adam learning rate.
+            patience: Early-stopping patience.
+            seed: Seed for network init and the training loop's determinism.
+        """
+        torch.manual_seed(seed)
+        super().__init__(
+            _EmbeddingMLPNet(num_users, num_items, embedding_dim, hidden_dim),
+            epochs=epochs,
+            batch_size=batch_size,
+            learning_rate=learning_rate,
+            patience=patience,
+            seed=seed,
+        )

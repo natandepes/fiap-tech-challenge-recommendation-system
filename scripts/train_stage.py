@@ -14,7 +14,11 @@ import yaml
 from mlflow.models import infer_signature
 
 from reco_system.config import Settings
-from reco_system.models.factory import ModelFactory, build_model_kwargs
+from reco_system.models.factory import (
+    NEURAL_MODEL_NAMES,
+    ModelFactory,
+    build_model_kwargs,
+)
 from reco_system.tracking.mlflow_utils import (
     log_artifact,
     log_metrics,
@@ -28,7 +32,7 @@ logger = logging.getLogger(__name__)
 
 
 def _load_train_fold(model_name: str, config: dict, data: np.lib.npyio.NpzFile):
-    if model_name != "embedding":
+    if model_name not in NEURAL_MODEL_NAMES:
         return data["user_ids"], data["item_ids"], data["ratings"], None
     train_u, train_i, train_r, val_u, val_i, val_r = split_validation(
         data["user_ids"],
@@ -142,7 +146,7 @@ def _prepare_training_data(settings: Settings, model_name: str, config: dict) ->
 
     Args:
         settings: App settings, for locating `data_dir`/`models_dir`.
-        model_name: One of the 4 registered model names.
+        model_name: One of the 5 registered model names.
         config: Parsed `configs/train.yaml`.
 
     Returns:
@@ -169,7 +173,7 @@ def _fit_model(
     """Builds and fits the configured model.
 
     Args:
-        model_name: One of the 4 registered model names.
+        model_name: One of the 5 registered model names.
         config: Parsed `configs/train.yaml`.
         encoders: Fitted encoders, for embedding-table sizing.
         train_data: `(train_user_ids, train_item_ids, train_ratings)`.
@@ -197,7 +201,7 @@ def _log_run(
 
     Args:
         settings: App settings, for locating `models_dir`.
-        model_name: One of the 4 registered model names.
+        model_name: One of the 5 registered model names.
         seed: The RNG seed used for this run.
         model_kwargs: Kwargs the model was constructed with.
         model: The fitted model.
@@ -212,7 +216,7 @@ def _log_run(
     run_id = start_run("train")
     log_params({"model_name": model_name, "seed": seed, **model_kwargs})
     log_artifact(model_path)
-    if model_name == "embedding":
+    if model_name in NEURAL_MODEL_NAMES:
         _log_embedding_run(model, encoders_path, *train_data[:2])
     (settings.models_dir / "mlflow_run_id.txt").write_text(run_id)
     return run_id

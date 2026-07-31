@@ -5,7 +5,7 @@ import pytest
 
 from reco_system.models.base import RecommenderModel
 from reco_system.models.baselines import NMFModel, PopularityModel, RandomModel
-from reco_system.models.embedding import EmbeddingMFModel
+from reco_system.models.embedding import EmbeddingMFModel, EmbeddingMLPModel
 from reco_system.models.factory import ModelFactory, build_model_kwargs
 
 
@@ -87,6 +87,79 @@ def test_embedding_model_net_property_exposes_nn_module() -> None:
     model = EmbeddingMFModel(num_users=5, num_items=5, epochs=1, seed=42)
 
     assert isinstance(model.net, nn.Module)
+
+
+def test_embedding_mlp_model_fit_predict_shapes_and_range() -> None:
+    user_ids, item_ids, ratings = _encoded_ratings()
+    model = EmbeddingMLPModel(num_users=10, num_items=15, epochs=2, seed=42)
+
+    model.fit(user_ids, item_ids, ratings)
+    predictions = model.predict(user_ids, item_ids)
+
+    assert predictions.shape == ratings.shape
+    assert np.all(predictions >= 0.0) and np.all(predictions <= 1.0)
+
+
+def test_embedding_mlp_model_has_dense_layers() -> None:
+    from torch import nn
+
+    model = EmbeddingMLPModel(
+        num_users=10, num_items=15, embedding_dim=8, hidden_dim=16, epochs=1, seed=42
+    )
+
+    linear_layers = [m for m in model.net.modules() if isinstance(m, nn.Linear)]
+    assert len(linear_layers) == 2
+    assert linear_layers[0].in_features == 16
+    assert linear_layers[0].out_features == 16
+    assert linear_layers[1].out_features == 1
+    assert any(isinstance(m, nn.ReLU) for m in model.net.modules())
+
+
+def test_embedding_mlp_model_is_deterministic_with_same_seed() -> None:
+    user_ids, item_ids, ratings = _encoded_ratings()
+
+    model_a = EmbeddingMLPModel(num_users=10, num_items=15, epochs=2, seed=42)
+    model_a.fit(user_ids, item_ids, ratings)
+    model_b = EmbeddingMLPModel(num_users=10, num_items=15, epochs=2, seed=42)
+    model_b.fit(user_ids, item_ids, ratings)
+
+    np.testing.assert_allclose(
+        model_a.predict(user_ids, item_ids), model_b.predict(user_ids, item_ids)
+    )
+
+
+def test_embedding_mlp_model_with_val_data_enables_early_stopping() -> None:
+    user_ids, item_ids, ratings = _encoded_ratings()
+    val_user_ids, val_item_ids, val_ratings = _encoded_ratings(n=50)
+    model = EmbeddingMLPModel(
+        num_users=10, num_items=15, epochs=30, patience=1, seed=42
+    )
+
+    model.fit(
+        user_ids,
+        item_ids,
+        ratings,
+        val_user_ids=val_user_ids,
+        val_item_ids=val_item_ids,
+        val_ratings=val_ratings,
+    )
+
+    assert model.training_history["val_loss"]
+    assert model.training_history["epochs_ran"] <= 30
+    assert "best_epoch" in model.training_history
+
+
+def test_embedding_mf_and_mlp_produce_different_predictions() -> None:
+    user_ids, item_ids, ratings = _encoded_ratings()
+
+    mf = EmbeddingMFModel(num_users=10, num_items=15, epochs=2, seed=42)
+    mf.fit(user_ids, item_ids, ratings)
+    mlp = EmbeddingMLPModel(num_users=10, num_items=15, epochs=2, seed=42)
+    mlp.fit(user_ids, item_ids, ratings)
+
+    assert not np.allclose(
+        mf.predict(user_ids, item_ids), mlp.predict(user_ids, item_ids)
+    )
 
 
 def test_factory_creates_popularity_model() -> None:
@@ -276,3 +349,37 @@ def test_build_model_kwargs_embedding_case() -> None:
         "seed": 42,
     }
     ModelFactory.create("embedding", **kwargs)
+
+
+def test_factory_creates_embedding_mlp_model() -> None:
+    model = ModelFactory.create("embedding_mlp", num_users=5, num_items=5, epochs=1)
+
+    assert type(model).__name__ == "EmbeddingMLPModel"
+
+
+def test_build_model_kwargs_embedding_mlp_case_adds_hidden_dim() -> None:
+    encoders = _FakeEncoders(n_users=3, n_items=4)
+    config = {
+        "seed": 42,
+        "embedding_dim": 8,
+        "epochs": 1,
+        "batch_size": 16,
+        "learning_rate": 0.01,
+        "patience": 2,
+        "hidden_dim": 32,
+    }
+
+    kwargs = build_model_kwargs("embedding_mlp", config, encoders)
+
+    assert kwargs == {
+        "num_users": 3,
+        "num_items": 4,
+        "embedding_dim": 8,
+        "epochs": 1,
+        "batch_size": 16,
+        "learning_rate": 0.01,
+        "patience": 2,
+        "seed": 42,
+        "hidden_dim": 32,
+    }
+    ModelFactory.create("embedding_mlp", **kwargs)

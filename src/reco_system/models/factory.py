@@ -3,7 +3,13 @@
 from reco_system.features.pipeline import FittedEncoders
 from reco_system.models.base import RecommenderModel
 from reco_system.models.baselines import NMFModel, PopularityModel, RandomModel
-from reco_system.models.embedding import EmbeddingMFModel
+from reco_system.models.embedding import EmbeddingMFModel, EmbeddingMLPModel
+
+#: Model names backed by a PyTorch net trained via `EmbeddingTrainingLoop`.
+#: These are the models that get a validation fold for early stopping and
+#: the `mlflow.pytorch` logging treatment in `train_stage.py`; the
+#: scikit-learn baselines get neither.
+NEURAL_MODEL_NAMES = ("embedding", "embedding_mlp")
 
 
 class ModelFactory:
@@ -24,6 +30,7 @@ class ModelFactory:
         "random": RandomModel,
         "svd_nmf": NMFModel,
         "embedding": EmbeddingMFModel,
+        "embedding_mlp": EmbeddingMLPModel,
     }
 
     @classmethod
@@ -56,11 +63,34 @@ class ModelFactory:
         cls._registry[name] = model_cls
 
 
+def _build_neural_kwargs(config: dict, encoders: FittedEncoders) -> dict:
+    """Builds the kwargs shared by every `NEURAL_MODEL_NAMES` architecture.
+
+    Args:
+        config: Parsed `configs/train.yaml`.
+        encoders: Fitted encoders, for embedding-table sizing via
+            `known_indices()`.
+
+    Returns:
+        Dict of constructor kwargs common to the embedding architectures.
+    """
+    return {
+        "num_users": len(encoders.user_encoder.known_indices()),
+        "num_items": len(encoders.item_encoder.known_indices()),
+        "embedding_dim": config["embedding_dim"],
+        "epochs": config["epochs"],
+        "batch_size": config["batch_size"],
+        "learning_rate": config["learning_rate"],
+        "patience": config["patience"],
+        "seed": config["seed"],
+    }
+
+
 def build_model_kwargs(model_name: str, config: dict, encoders: FittedEncoders) -> dict:
     """Maps `model_name` to the kwargs its constructor expects.
 
     Args:
-        model_name: One of "popularity", "random", "svd_nmf", "embedding".
+        model_name: One of the 5 registered model names.
         config: Parsed `configs/train.yaml` (all fields for all models).
         encoders: Fitted encoders, for embedding-table sizing via
             `known_indices()`.
@@ -70,7 +100,7 @@ def build_model_kwargs(model_name: str, config: dict, encoders: FittedEncoders) 
         **kwargs)`.
 
     Raises:
-        ValueError: If `model_name` is not one of the 4 known names.
+        ValueError: If `model_name` is not one of the 5 known names.
     """
     if model_name == "popularity":
         return {}
@@ -79,14 +109,10 @@ def build_model_kwargs(model_name: str, config: dict, encoders: FittedEncoders) 
     if model_name == "svd_nmf":
         return {"n_components": config["n_components"], "seed": config["seed"]}
     if model_name == "embedding":
+        return _build_neural_kwargs(config, encoders)
+    if model_name == "embedding_mlp":
         return {
-            "num_users": len(encoders.user_encoder.known_indices()),
-            "num_items": len(encoders.item_encoder.known_indices()),
-            "embedding_dim": config["embedding_dim"],
-            "epochs": config["epochs"],
-            "batch_size": config["batch_size"],
-            "learning_rate": config["learning_rate"],
-            "patience": config["patience"],
-            "seed": config["seed"],
+            **_build_neural_kwargs(config, encoders),
+            "hidden_dim": config["hidden_dim"],
         }
     raise ValueError(f"Unknown model_name '{model_name}'")
