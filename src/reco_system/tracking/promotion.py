@@ -7,10 +7,35 @@
 # hardcoded `k` value.
 _MIN_IS_BETTER = {"rmse", "mae"}
 
+#: A single model beating nobody is not a comparison. Anything below this
+#: is refused rather than silently reported as a clean sweep.
+MIN_MODELS_FOR_COMPARISON = 2
+
 
 def _metric_direction(metric: str) -> str:
     """Returns `"min"` for error metrics, `"max"` for everything else."""
     return "min" if metric in _MIN_IS_BETTER else "max"
+
+
+def _reject_thin_comparison(metrics_by_model: dict[str, dict[str, float]]) -> None:
+    """Refuses a comparison with too few models to mean anything.
+
+    Args:
+        metrics_by_model: The comparison input, keyed by model_name.
+
+    Raises:
+        ValueError: If fewer than `MIN_MODELS_FOR_COMPARISON` models are
+            present.
+    """
+    if len(metrics_by_model) >= MIN_MODELS_FOR_COMPARISON:
+        return
+    found = ", ".join(metrics_by_model) or "none"
+    raise ValueError(
+        f"Cannot compare {len(metrics_by_model)} model(s) (found: {found}); "
+        f"at least {MIN_MODELS_FOR_COMPARISON} are required. A lone model "
+        "wins every metric by default, which is not a result. Run `make "
+        "compare` to train every registered model first."
+    )
 
 
 def compare_models(metrics_by_model: dict[str, dict[str, float]]) -> dict:
@@ -20,12 +45,18 @@ def compare_models(metrics_by_model: dict[str, dict[str, float]]) -> dict:
         metrics_by_model: Mapping of model_name to its metric dict; each
             inner dict must contain the same set of metric keys (`rmse`,
             `mae`, plus the ranking keys for whatever `k` was configured,
-            e.g. `hr@10`/`ndcg@10`/`map@10`).
+            e.g. `hr@10`/`ndcg@10`/`map@10`). At least
+            `MIN_MODELS_FOR_COMPARISON` entries are required.
 
     Returns:
         Dict with `"models"` (the input, unchanged) and
         `"winner_per_metric"` (metric name -> winning model_name).
+
+    Raises:
+        ValueError: If fewer than `MIN_MODELS_FOR_COMPARISON` models are
+            given.
     """
+    _reject_thin_comparison(metrics_by_model)
     all_metrics = {metric for values in metrics_by_model.values() for metric in values}
     winner_per_metric = {}
     for metric in all_metrics:
