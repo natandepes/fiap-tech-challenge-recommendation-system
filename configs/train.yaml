@@ -1,7 +1,7 @@
 # One of: popularity, random, svd_nmf, embedding, embedding_mlp.
 # `embedding` scores with a dot product; `embedding_mlp` concatenates the
 # embeddings and scores them with a dense MLP head (uses `hidden_dim`).
-model_name: embedding
+model_name: embedding_mlp
 seed: 42
 embedding_dim: 32
 epochs: 50
