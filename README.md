@@ -1,8 +1,9 @@
 # Reco System — Tech Challenge Phase 2 (FIAP PosTech ML)
 
 Embedding-based (PyTorch) product recommendation system, trained on the
-MovieLens dataset. See `CLAUDE.md` for the full project context and the
-4 development stages.
+MovieLens dataset. The model in Production is a neural network whose user
+and item embeddings feed a dense MLP head. See `CLAUDE.md` for the full
+project context and the 4 development stages.
 
 ## Setup
 
@@ -113,36 +114,54 @@ remote (S3 or equivalent) instead of baking the dataset into the image.
 
 ## Status
 
-Stage 4 complete: embedding-based (PyTorch) model trained and compared
-against baselines (`popularity`, `random`, `svd_nmf`), registered in the
-MLflow Model Registry (Staging → Production). Stages 1, 2, and 3 complete.
+Stage 4 complete: two embedding-based (PyTorch) architectures trained and
+compared against baselines (`popularity`, `random`, `svd_nmf`), with the
+best one registered in the MLflow Model Registry (Staging → Production).
+Stages 1, 2, and 3 complete.
 
 ## Results
 
-5 metrics × 4 models (`popularity`, `random`, `svd_nmf`, `embedding`) —
-see `docs/model-card.md` for the full table, limitations, and promotion
-trade-offs.
+5 metrics × 5 models. The model in Production is **`embedding_mlp`** —
+user and item embeddings concatenated and scored by a dense MLP head
+(`Linear → ReLU → Linear → sigmoid`), trained with early stopping:
 
-## Running the embedding model / NMF baseline
+| Model | RMSE | MAE | HR@10 | NDCG@10 | MAP@10 |
+|---|---|---|---|---|---|
+| popularity | 0.9827 | 0.7604 | 0.1204 | 0.0395 | 0.0168 |
+| random | 1.8331 | 1.4924 | 0.0967 | 0.0434 | 0.0275 |
+| svd_nmf | 2.6676 | 2.4418 | 0.7582 | **0.5436** | **0.4763** |
+| embedding (MF) | 1.8255 | 1.4614 | 0.0994 | 0.0429 | 0.0262 |
+| **embedding_mlp** | **0.9169** | **0.7014** | 0.2984 | 0.1510 | 0.1067 |
 
-Edit `configs/train.yaml`, the `model_name` field, to `embedding` or
-`svd_nmf` (each one's hyperparameters are already in the same file — see
-the comments in the file). Then:
+Replacing the dot product with an MLP head halves RMSE versus the MF
+variant on identical data, seed, and budget. See `docs/model-card.md` for
+the full reading, limitations, and promotion trade-offs.
+
+## Choosing which model to train
+
+Edit the `model_name` field in `configs/train.yaml` — one of
+`popularity`, `random`, `svd_nmf`, `embedding`, `embedding_mlp`. Every
+model's hyperparameters live in that same file (see the inline comments).
+Then:
 
 ```bash
 make dvc-repro   # or: make docker-train, via Docker
 ```
 
-`dvc metrics show` reports the 5 metrics from the last run. For the
-embedding model, the MLflow run also shows the `train_loss`/`val_loss`
-series per epoch and the `best_epoch`/`epochs_ran`/`early_stopped`
-params (early stopping).
+`dvc metrics show` reports the 5 metrics from the last run. For either
+embedding architecture, the MLflow run also shows the
+`train_loss`/`val_loss` series per epoch and the
+`best_epoch`/`epochs_ran`/`early_stopped` params (early stopping).
 
-### Promoting the embedding model to the Registry
+### Promoting an embedding model to the Registry
 
-`make promote` registers the most recent `model_name: embedding` run
-as `reco-embedding-model` and promotes it to Production. **Pay attention
-to the tracking URI**, depending on where training ran:
+`make promote` registers the most recent embedding-based run (`embedding`
+or `embedding_mlp`) as `reco-embedding-model` and promotes it to
+Production, archiving whichever version was in Production before — the
+registry keeps exactly one live version. The comparison it writes to
+`docs/promotion-comparison.json` covers all 5 models.
+
+**Pay attention to the tracking URI**, depending on where training ran:
 
 - **Local pipeline** (`make train`/`make dvc-repro`): run `make promote`
   directly, no extra variable needed (uses `file:./mlruns` from `.env`).

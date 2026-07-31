@@ -5,7 +5,8 @@
 Recommend relevant products (movies, in the MovieLens dataset used as an
 e-commerce proxy) to each user based on their interaction history,
 increasing engagement/conversion without requiring content metadata —
-the signal is purely collaborative (learned user and item embeddings).
+the signal is purely collaborative (learned user and item embeddings,
+scored by a dense MLP head).
 
 ## Data sources
 
@@ -22,10 +23,11 @@ separate implicit-ranking framing.
 
 ## Offline success metrics
 
-5 metrics, compared across `popularity`, `random`, `svd_nmf`, and
-`embedding`: `rmse`, `mae` (regression, original 0.5–5.0 scale), `hr@10`,
-`ndcg@10`, `map@10` (ranking, via 1+99 negative sampling). See
-`docs/model-card.md` for the measured values and how to read each one.
+5 metrics, compared across `popularity`, `random`, `svd_nmf`, `embedding`
+(dot-product MF), and `embedding_mlp` (MLP head): `rmse`, `mae`
+(regression, original 0.5–5.0 scale), `hr@10`, `ndcg@10`, `map@10`
+(ranking, via 1+99 negative sampling). See `docs/model-card.md` for the
+measured values and how to read each one.
 
 ## Limitations
 
