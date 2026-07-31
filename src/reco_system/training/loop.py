@@ -180,7 +180,6 @@ class EmbeddingTrainingLoop(TrainingLoop):
             generator=generator,
         )
         self.optimizer = torch.optim.Adam(self.net.parameters(), lr=self.learning_rate)
-        self._best_state_dict = self._clone_state_dict()
 
     def _clone_state_dict(self) -> dict[str, torch.Tensor]:
         """Returns a detached, deep-cloned copy of `self.net`'s state dict."""
@@ -229,7 +228,14 @@ class EmbeddingTrainingLoop(TrainingLoop):
         return self._epochs_since_improvement >= self.patience
 
     def restore_best_weights(self) -> None:
-        """Loads the best-seen state dict back into `self.net`."""
+        """Loads the best-seen state dict back into `self.net`.
+
+        Only a validated epoch records one, so with no validation fold this
+        is a no-op and the net keeps the weights training left it with.
+        `prepare_data` used to seed this with the *initial* weights, which
+        meant a `val_data=None` run restored its own initialization and
+        threw the whole training away.
+        """
         if self._best_state_dict is not None:
             self.net.load_state_dict(self._best_state_dict)
 
