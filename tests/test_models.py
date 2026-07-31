@@ -17,6 +17,58 @@ def _encoded_ratings(n: int = 200, num_users: int = 10, num_items: int = 15):
     return user_ids, item_ids, ratings
 
 
+def _low_rank_ratings(num_users: int = 40, num_items: int = 30, rank: int = 3):
+    """Builds every (user, item) pair with ratings from a low-rank signal.
+
+    Structure a matrix-factorization model can actually recover, so failing
+    to beat the constant-mean predictor on it means the model is not
+    learning — not that the task was impossible.
+    """
+    rng = np.random.default_rng(0)
+    user_factors = rng.normal(size=(num_users, rank))
+    item_factors = rng.normal(size=(num_items, rank))
+    logits = user_factors @ item_factors.T / np.sqrt(rank)
+    users, items = np.meshgrid(
+        np.arange(num_users), np.arange(num_items), indexing="ij"
+    )
+    return users.ravel(), items.ravel(), (1.0 / (1.0 + np.exp(-logits))).ravel()
+
+
+def test_embedding_mf_model_starts_without_saturating_the_sigmoid() -> None:
+    """`nn.Embedding` defaults to N(0, 1), which saturates a 32-dim dot product.
+
+    Beyond sigmoid's tails MSELoss backpropagates a near-zero gradient, so
+    a saturated init leaves the model stuck where it started.
+    """
+    model = EmbeddingMFModel(num_users=200, num_items=200, embedding_dim=32)
+    user_ids = np.arange(200)
+    item_ids = np.arange(199, -1, -1)
+
+    scores = model.predict(user_ids, item_ids)
+
+    assert np.all((scores > 0.01) & (scores < 0.99))
+
+
+def test_embedding_mf_model_beats_the_constant_mean_predictor() -> None:
+    """Regression: `embedding` used to score at the `random` baseline.
+
+    Asserts on the symptom rather than the init, so any future cause of the
+    model failing to learn trips this too.
+    """
+    user_ids, item_ids, ratings = _low_rank_ratings()
+    # `embedding_dim` matches configs/train.yaml on purpose: the dot
+    # product's spread grows with it, so a smaller width would not
+    # reproduce the saturation regime the production model trains in.
+    model = EmbeddingMFModel(
+        num_users=40, num_items=30, embedding_dim=32, epochs=60, learning_rate=0.01
+    )
+
+    model.fit(user_ids, item_ids, ratings)
+
+    model_mse = float(np.mean((model.predict(user_ids, item_ids) - ratings) ** 2))
+    assert model_mse < 0.5 * float(np.var(ratings))
+
+
 def test_embedding_model_fit_predict_shapes_and_range() -> None:
     user_ids, item_ids, ratings = _encoded_ratings()
     model = EmbeddingMFModel(num_users=10, num_items=15, epochs=2, seed=42)
