@@ -1,14 +1,41 @@
 """Tests for the MLflow tracking integration, against a local file store."""
 
 import mlflow
+import pandas as pd
 
 from reco_system.tracking.mlflow_utils import (
     log_artifact,
+    log_dataset,
     log_metrics,
     log_params,
     resume_run,
     start_run,
 )
+
+
+def test_start_run_sets_the_run_name_and_tags(tmp_path, monkeypatch) -> None:
+    monkeypatch.setenv("RECO_MLFLOW_TRACKING_URI", f"file://{tmp_path}")
+
+    run_id = start_run("embedding_mlp-seed42", tags={"architecture": "embedding_mlp"})
+    mlflow.end_run()
+
+    client = mlflow.tracking.MlflowClient(tracking_uri=f"file://{tmp_path}")
+    run = client.get_run(run_id)
+    assert run.data.tags["mlflow.runName"] == "embedding_mlp-seed42"
+    assert run.data.tags["architecture"] == "embedding_mlp"
+
+
+def test_log_dataset_records_the_input_on_the_run(tmp_path, monkeypatch) -> None:
+    monkeypatch.setenv("RECO_MLFLOW_TRACKING_URI", f"file://{tmp_path}")
+    frame = pd.DataFrame({"user_idx": [1, 2], "item_idx": [3, 4]})
+
+    run_id = start_run("test-run")
+    log_dataset(frame, source=tmp_path / "train_encoded.npz", name="train-fold")
+    mlflow.end_run()
+
+    client = mlflow.tracking.MlflowClient(tracking_uri=f"file://{tmp_path}")
+    inputs = client.get_run(run_id).inputs.dataset_inputs
+    assert [entry.dataset.name for entry in inputs] == ["train-fold"]
 
 
 def test_start_run_and_log_params_writes_to_local_tracking_store(

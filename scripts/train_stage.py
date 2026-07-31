@@ -10,6 +10,7 @@ from pathlib import Path
 
 import mlflow
 import numpy as np
+import pandas as pd
 import yaml
 from mlflow.models import infer_signature
 
@@ -21,6 +22,7 @@ from reco_system.models.factory import (
 )
 from reco_system.tracking.mlflow_utils import (
     log_artifact,
+    log_dataset,
     log_metrics,
     log_params,
     start_run,
@@ -42,6 +44,55 @@ def _load_train_fold(model_name: str, config: dict, data: np.lib.npyio.NpzFile):
         seed=config["seed"],
     )
     return train_u, train_i, train_r, (val_u, val_i, val_r)
+
+
+def _train_dataset_path(settings: Settings) -> Path:
+    """Returns the encoded training fold written by the `feature_eng` stage."""
+    return settings.data_dir / "processed" / "train_encoded.npz"
+
+
+def _run_name(model_name: str, seed: int) -> str:
+    """Builds the MLflow run name, e.g. `embedding_mlp-seed42`.
+
+    Every run used to be named `train`, which made the MLflow UI a wall of
+    identical rows; the name now says which architecture ran and under
+    which seed.
+    """
+    return f"{model_name}-seed{seed}"
+
+
+def _run_tags(model_name: str) -> dict[str, str]:
+    """Builds the run tags used to filter the experiment in the MLflow UI.
+
+    Args:
+        model_name: One of the 5 registered model names.
+
+    Returns:
+        The `architecture` and `family` tags, the latter separating the
+        PyTorch architectures from the scikit-learn baselines.
+    """
+    family = "neural" if model_name in NEURAL_MODEL_NAMES else "baseline"
+    return {"architecture": model_name, "family": family}
+
+
+def _log_training_dataset(
+    source: Path, train_data: tuple[np.ndarray, np.ndarray, np.ndarray]
+) -> None:
+    """Links the run to the exact training fold the model was fitted on.
+
+    Args:
+        source: Path to the encoded `.npz` the fold was read from.
+        train_data: `(train_user_ids, train_item_ids, train_ratings)`, i.e.
+            the fold after the validation split, which is what the model saw.
+    """
+    frame = pd.DataFrame(
+        {
+            "user_idx": train_data[0],
+            "item_idx": train_data[1],
+            "rating": train_data[2],
+        }
+    )
+    log_dataset(frame, source=source, name="movielens-train-encoded")
 
 
 def _load_encoders(settings: Settings) -> tuple[Path, object]:
@@ -153,7 +204,7 @@ def _prepare_training_data(settings: Settings, model_name: str, config: dict) ->
         Tuple `(train_data, fit_kwargs, encoders_path, encoders)`, where
         `train_data` is `(train_user_ids, train_item_ids, train_ratings)`.
     """
-    data = np.load(settings.data_dir / "processed" / "train_encoded.npz")
+    data = np.load(_train_dataset_path(settings))
     encoders_path, encoders = _load_encoders(settings)
     train_user, train_item, train_rating, val_data = _load_train_fold(
         model_name, config, data
@@ -213,8 +264,9 @@ def _log_run(
         The started run's `run_id`.
     """
     model_path, encoders_path = paths
-    run_id = start_run("train")
+    run_id = start_run(_run_name(model_name, seed), tags=_run_tags(model_name))
     log_params({"model_name": model_name, "seed": seed, **model_kwargs})
+    _log_training_dataset(_train_dataset_path(settings), train_data)
     log_artifact(model_path)
     if model_name in NEURAL_MODEL_NAMES:
         _log_embedding_run(model, encoders_path, *train_data[:2])
