@@ -16,6 +16,7 @@ from mlflow.exceptions import MlflowException
 from mlflow.tracking import MlflowClient
 
 from reco_system.config import Settings
+from reco_system.models.factory import NEURAL_MODEL_NAMES
 from reco_system.tracking.mlflow_utils import log_artifact, resume_run
 from reco_system.tracking.promotion import compare_models
 
@@ -26,6 +27,10 @@ logger = logging.getLogger(__name__)
 
 REGISTERED_MODEL_NAME = "reco-embedding-model"
 BASELINE_MODEL_NAMES = ["popularity", "random", "svd_nmf"]
+#: Every model the promotion comparison reports on: both embedding-based
+#: architectures plus the scikit-learn baselines. Models with no logged run
+#: are skipped rather than failing the comparison.
+COMPARISON_MODEL_NAMES = [*NEURAL_MODEL_NAMES, *BASELINE_MODEL_NAMES]
 
 
 def _load_evaluate_config() -> dict:
@@ -58,7 +63,7 @@ def _ensure_run_exists(client: MlflowClient, run_id: str, tracking_uri: str) -> 
 
     Raises:
         RuntimeError: If the run doesn't exist, or exists but its
-            `model_name` param isn't `"embedding"`.
+            `model_name` param is not one of `NEURAL_MODEL_NAMES`.
     """
     try:
         run = client.get_run(run_id)
@@ -72,12 +77,13 @@ def _ensure_run_exists(client: MlflowClient, run_id: str, tracking_uri: str) -> 
         ) from error
 
     model_name = run.data.params.get("model_name")
-    if model_name != "embedding":
+    if model_name not in NEURAL_MODEL_NAMES:
+        known = " or ".join(NEURAL_MODEL_NAMES)
         raise RuntimeError(
-            f"Run '{run_id}' has model_name='{model_name}', not 'embedding'. "
-            "Only an `embedding` run can be promoted. Set `model_name: "
-            "embedding` in `configs/train.yaml` and re-run `dvc repro` "
-            "before `make promote`."
+            f"Run '{run_id}' has model_name='{model_name}', which is not an "
+            f"embedding-based architecture. Only {known} can be promoted. "
+            f"Set `model_name` to one of them in `configs/train.yaml` and "
+            "re-run `dvc repro` before `make promote`."
         )
 
 
@@ -133,7 +139,7 @@ def _load_run_metrics(
 def _collect_metrics_by_model(
     metric_keys: tuple[str, ...],
 ) -> dict[str, dict[str, float]]:
-    """Collects the latest run's metrics for `embedding` and each baseline.
+    """Collects the latest run's metrics for every model in the comparison.
 
     Args:
         metric_keys: Metric keys to fetch, as produced by `_metric_keys(k)`.
@@ -142,11 +148,11 @@ def _collect_metrics_by_model(
         Mapping of model_name -> metric dict, for every model that has a
         logged run.
     """
-    metrics_by_model = {"embedding": _load_run_metrics("embedding", metric_keys)}
-    for baseline_name in BASELINE_MODEL_NAMES:
-        baseline_metrics = _load_run_metrics(baseline_name, metric_keys)
-        if baseline_metrics is not None:
-            metrics_by_model[baseline_name] = baseline_metrics
+    metrics_by_model = {}
+    for model_name in COMPARISON_MODEL_NAMES:
+        model_metrics = _load_run_metrics(model_name, metric_keys)
+        if model_metrics is not None:
+            metrics_by_model[model_name] = model_metrics
     return metrics_by_model
 
 
