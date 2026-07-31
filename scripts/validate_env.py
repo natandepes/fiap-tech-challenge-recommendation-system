@@ -4,10 +4,14 @@ Run with: uv run python scripts/validate_env.py
 
 Checks Python version, availability of heavy dependencies, and that
 Settings can be instantiated from the current environment/.env file.
-Prints a pass/fail summary and exits with code 1 if any check fails.
+Logs a pass/fail summary and exits with code 1 if any check fails.
 """
 
+import logging
 import sys
+
+logging.basicConfig(level=logging.INFO, format="%(message)s")
+logger = logging.getLogger(__name__)
 
 
 def check_python_version() -> tuple[bool, str]:
@@ -44,19 +48,23 @@ def check_settings() -> tuple[bool, str]:
 
 
 def main() -> int:
-    """Run all environment checks and print a pass/fail summary."""
+    """Run all environment checks and log a pass/fail summary."""
     checks = [check_python_version, check_imports, check_settings]
     results = [check() for check in checks]
 
     for ok, message in results:
-        status = "PASS" if ok else "FAIL"
-        print(f"[{status}] {message}")
+        logger.log(
+            logging.INFO if ok else logging.ERROR,
+            "[%s] %s",
+            "PASS" if ok else "FAIL",
+            message,
+        )
 
     if all(ok for ok, _ in results):
-        print("\nEnvironment OK.")
+        logger.info("Environment OK.")
         return 0
 
-    print("\nEnvironment validation failed.")
+    logger.error("Environment validation failed.")
     return 1
 
 
