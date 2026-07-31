@@ -10,21 +10,36 @@ from reco_system.models.base import RecommenderModel
 
 
 class PopularityModel(RecommenderModel):
-    """Predicts the mean rating observed for each item.
+    """Predicts each item's damped mean rating (the IMDb weighted rating).
+
+    A plain per-item mean is not a popularity baseline: an item with a
+    single 5.0 outranks one with 300 ratings averaging 4.2, so the ranking
+    metrics end up dominated by obscure items and score near `RandomModel`.
+    Damping toward the global mean, `(n*item_mean + m*global_mean) /
+    (n + m)`, makes the score count-aware — an item needs *both* a high
+    mean and enough ratings to reach the top — while staying on the rating
+    scale, so RMSE/MAE remain meaningful.
 
     Limitation: an item never seen during `fit` falls back to the global
     mean rating (cold-start for new items is not otherwise handled).
     """
 
-    def __init__(self) -> None:
-        """Initialize with no learned state."""
-        self._item_means: dict[int, float] = {}
+    def __init__(self, *, damping: float = 10.0) -> None:
+        """Stores the damping strength; all other state is learned in `fit`.
+
+        Args:
+            damping: The `m` in the formula above, i.e. the number of
+                global-mean pseudo-ratings blended into every item. 0
+                reduces the model to the plain per-item mean.
+        """
+        self._damping = damping
+        self._item_scores: dict[int, float] = {}
         self._global_mean: float = 0.0
 
     def fit(
         self, user_ids: np.ndarray, item_ids: np.ndarray, ratings: np.ndarray
     ) -> Self:
-        """Compute the mean rating per item and the global mean rating.
+        """Compute the damped mean rating per item and the global mean.
 
         Args:
             user_ids: Unused, kept for interface compatibility.
@@ -36,14 +51,19 @@ class PopularityModel(RecommenderModel):
         """
         del user_ids
         self._global_mean = float(np.mean(ratings))
-        self._item_means = {
-            int(item): float(np.mean(ratings[item_ids == item]))
-            for item in np.unique(item_ids)
+        counts = np.bincount(item_ids)
+        sums = np.bincount(item_ids, weights=ratings)
+        observed = np.flatnonzero(counts)
+        damped = (sums[observed] + self._damping * self._global_mean) / (
+            counts[observed] + self._damping
+        )
+        self._item_scores = {
+            int(item): float(score) for item, score in zip(observed, damped)
         }
         return self
 
     def predict(self, user_ids: np.ndarray, item_ids: np.ndarray) -> np.ndarray:
-        """Predict the learned mean rating for each item.
+        """Predict the learned damped mean rating for each item.
 
         Args:
             user_ids: Unused, kept for interface compatibility.
@@ -54,7 +74,7 @@ class PopularityModel(RecommenderModel):
         """
         del user_ids
         return np.array(
-            [self._item_means.get(int(item), self._global_mean) for item in item_ids]
+            [self._item_scores.get(int(item), self._global_mean) for item in item_ids]
         )
 
 

@@ -103,7 +103,7 @@ def build_model_kwargs(model_name: str, config: dict, encoders: FittedEncoders) 
         ValueError: If `model_name` is not one of the 5 known names.
     """
     if model_name == "popularity":
-        return {}
+        return {"damping": config["damping"]}
     if model_name == "random":
         return {"seed": config["seed"]}
     if model_name == "svd_nmf":

@@ -194,15 +194,49 @@ def test_factory_register_adds_new_model() -> None:
     assert isinstance(model, DummyModel)
 
 
-def test_popularity_model_predicts_item_mean_rating() -> None:
+def test_popularity_model_undamped_predicts_item_mean_rating() -> None:
     user_ids = np.array([1, 1, 2, 2])
     item_ids = np.array([10, 20, 10, 20])
     ratings = np.array([4.0, 2.0, 5.0, 3.0])
-    model = PopularityModel().fit(user_ids, item_ids, ratings)
+    model = PopularityModel(damping=0.0).fit(user_ids, item_ids, ratings)
 
     predictions = model.predict(user_ids, np.array([10, 20]))
 
     assert predictions == pytest.approx([4.5, 2.5])
+
+
+def test_popularity_model_damps_item_mean_toward_global_mean() -> None:
+    user_ids = np.array([1, 1, 2])
+    item_ids = np.array([10, 20, 20])
+    ratings = np.array([5.0, 2.0, 2.0])
+    # global mean = 3.0; item 10 has one 5.0, item 20 has two 2.0s.
+    model = PopularityModel(damping=1.0).fit(user_ids, item_ids, ratings)
+
+    predictions = model.predict(user_ids[:2], np.array([10, 20]))
+
+    # item 10: (5 + 1*3) / (1 + 1) = 4.0; item 20: (4 + 1*3) / (2 + 1) = 7/3.
+    assert predictions == pytest.approx([4.0, 7.0 / 3.0])
+
+
+def test_popularity_model_ranks_well_rated_item_below_a_popular_one() -> None:
+    """A single 5.0 must not outrank an item many users rated highly.
+
+    The catalog filler matters: damping pulls toward the *global* mean, so
+    the effect only shows when that mean sits below both items — as it does
+    on any real catalog, where most items are unremarkable.
+    """
+    filler_items = np.arange(100, 150)
+    item_ids = np.concatenate(([10], [20] * 50, filler_items))
+    ratings = np.concatenate(([5.0], [4.2] * 50, np.full(len(filler_items), 3.0)))
+    user_ids = np.arange(len(item_ids))
+    model = PopularityModel(damping=10.0).fit(user_ids, item_ids, ratings)
+
+    lucky_score, popular_score = model.predict(user_ids[:2], np.array([10, 20]))
+
+    assert popular_score > lucky_score
+    # The plain per-item mean gets this backwards — that was the defect.
+    undamped = PopularityModel(damping=0.0).fit(user_ids, item_ids, ratings)
+    assert undamped.predict(user_ids[:2], np.array([10, 20]))[0] == pytest.approx(5.0)
 
 
 def test_popularity_model_falls_back_to_global_mean_for_unseen_item() -> None:
@@ -307,7 +341,7 @@ class _FakeEncoders:
 @pytest.mark.parametrize(
     ("model_name", "config", "expected"),
     [
-        ("popularity", {"seed": 42}, {}),
+        ("popularity", {"seed": 42, "damping": 10.0}, {"damping": 10.0}),
         ("random", {"seed": 42}, {"seed": 42}),
         (
             "svd_nmf",

@@ -46,6 +46,7 @@ stages:
           - val_fraction
           - n_components
           - hidden_dim
+          - damping
     outs:
       - models/model.pkl
       - models/mlflow_run_id.txt

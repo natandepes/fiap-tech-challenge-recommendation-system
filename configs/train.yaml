@@ -12,3 +12,7 @@ val_fraction: 0.15
 n_components: 20
 # Hidden-layer width of the MLP head; only read by `embedding_mlp`.
 hidden_dim: 64
+# Global-mean pseudo-ratings blended into each item's mean; only read by
+# `popularity`. Higher values push low-count items toward the global mean,
+# so the ranking reflects popularity and not one lucky 5-star rating.
+damping: 10.0

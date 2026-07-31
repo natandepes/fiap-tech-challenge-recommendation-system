@@ -79,8 +79,8 @@ stages:
       size: 10181
     - path: src/reco_system/models/
       hash: md5
-      md5: 8914ab3fe9035473d0bbfbab883b04f4.dir
-      size: 58909
+      md5: 4490558aa449677964138a8ff19f4dce.dir
+      size: 63930
       nfiles: 12
     - path: src/reco_system/tracking/
       hash: md5
@@ -89,12 +89,13 @@ stages:
       nfiles: 8
     - path: src/reco_system/training/
       hash: md5
-      md5: ee9c9f6ed623467fdd9f949aec860363.dir
-      size: 26464
+      md5: 3e329f780a6061e9cb6b962983998549.dir
+      size: 27534
       nfiles: 6
     params:
       configs/train.yaml:
         batch_size: 256
+        damping: 10.0
         embedding_dim: 32
         epochs: 50
         hidden_dim: 64
@@ -107,11 +108,11 @@ stages:
     outs:
     - path: models/mlflow_run_id.txt
       hash: md5
-      md5: 9270273f7f5dea3b4415c66845226b6b
+      md5: 743ba091c3b5db842a8efe676b4690f8
       size: 32
     - path: models/model.pkl
       hash: md5
-      md5: d1022783dd874e0ee9f45999743c9312
+      md5: 647a0bbe40f0830697acf06d6d190185
       size: 1343694
   evaluate:
     cmd: uv run python scripts/evaluate_stage.py
@@ -130,11 +131,11 @@ stages:
       size: 66951
     - path: models/mlflow_run_id.txt
       hash: md5
-      md5: 9270273f7f5dea3b4415c66845226b6b
+      md5: 743ba091c3b5db842a8efe676b4690f8
       size: 32
     - path: models/model.pkl
       hash: md5
-      md5: d1022783dd874e0ee9f45999743c9312
+      md5: 647a0bbe40f0830697acf06d6d190185
       size: 1343694
     - path: scripts/evaluate_stage.py
       hash: md5
