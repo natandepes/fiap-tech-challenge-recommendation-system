@@ -67,6 +67,32 @@ def _ensure_run_exists(client: MlflowClient, run_id: str, tracking_uri: str) -> 
         )
 
 
+def _model_uri(client: MlflowClient, run_id: str) -> str:
+    """Resolves the URI of the model logged by `run_id`.
+
+    MLflow 3 stores models as first-class entities under `mlruns/models/`
+    rather than as run artifacts, so `runs:/<id>/model` only resolves via
+    a fallback that warns on every promotion. Addressing the logged model
+    directly is the MLflow 3 way to say the same thing, quietly.
+
+    Args:
+        client: MLflow client pointed at the active tracking URI.
+        run_id: The run whose logged model to address.
+
+    Returns:
+        A `models:/<model_id>` URI, or the legacy `runs:/<id>/model` if the
+        run predates MLflow 3's logged-model entities.
+    """
+    logged = mlflow.search_logged_models(
+        experiment_ids=[client.get_run(run_id).info.experiment_id],
+        filter_string=f"source_run_id = '{run_id}'",
+        max_results=1,
+    )
+    if logged.empty:
+        return f"runs:/{run_id}/model"
+    return f"models:/{logged.iloc[0].model_id}"
+
+
 def _register_and_promote(client: MlflowClient, run_id: str) -> str:
     """Registers `run_id`'s model and walks it through Staging to Production.
 
@@ -81,8 +107,7 @@ def _register_and_promote(client: MlflowClient, run_id: str) -> str:
     Returns:
         The new registered version number.
     """
-    model_uri = f"runs:/{run_id}/model"
-    version = mlflow.register_model(model_uri, REGISTERED_MODEL_NAME)
+    version = mlflow.register_model(_model_uri(client, run_id), REGISTERED_MODEL_NAME)
     client.transition_model_version_stage(
         REGISTERED_MODEL_NAME, version.version, "Staging"
     )
