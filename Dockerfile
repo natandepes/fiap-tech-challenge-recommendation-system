@@ -34,6 +34,10 @@ COPY --chown=appuser:appuser scripts/ ./scripts/
 COPY --chown=appuser:appuser configs/ ./configs/
 COPY --chown=appuser:appuser dvc.yaml ./dvc.yaml
 COPY --chown=appuser:appuser .dvc/ ./.dvc/
+# Carried so the container hashes stage dependencies by the same rules as
+# the host. `PYTHONDONTWRITEBYTECODE=1` below already keeps `__pycache__`
+# out of the image, but the two must not depend on each other to agree.
+COPY --chown=appuser:appuser .dvcignore ./.dvcignore
 COPY --chown=appuser:appuser data/raw/ml-latest-small.dvc ./data/raw/ml-latest-small.dvc
 COPY --chown=appuser:appuser data/raw/ml-latest-small/ ./data/raw/ml-latest-small/
 
