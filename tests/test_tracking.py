@@ -45,6 +45,11 @@ def test_log_dataset_emits_no_warnings(tmp_path, monkeypatch) -> None:
     # ambiguous local source, and an integer-column serving hint). Both are
     # muted by message; this pins that, so a future MLflow whose wording
     # changes fails here instead of quietly reintroducing the noise.
+    #
+    # Scoped to UserWarning because that is the category the mute covers.
+    # MLflow's own internals call the deprecated `codecs.open()`, which
+    # Python 3.14 flags with a DeprecationWarning we cannot act on; letting
+    # it fail this test would only tie it to the interpreter version.
     monkeypatch.setenv("RECO_MLFLOW_TRACKING_URI", f"file://{tmp_path}")
     frame = pd.DataFrame({"user_idx": [1, 2], "item_idx": [3, 4]})
 
@@ -54,7 +59,12 @@ def test_log_dataset_emits_no_warnings(tmp_path, monkeypatch) -> None:
         log_dataset(frame, source=tmp_path / "train.npz", name="train-fold")
     mlflow.end_run()
 
-    assert [str(entry.message) for entry in caught] == []
+    user_warnings = [
+        str(entry.message)
+        for entry in caught
+        if issubclass(entry.category, UserWarning)
+    ]
+    assert user_warnings == []
 
 
 def test_start_run_and_log_params_writes_to_local_tracking_store(
