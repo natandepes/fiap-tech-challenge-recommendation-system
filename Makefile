@@ -1,11 +1,11 @@
-.PHONY: install lint test validate train dvc-repro docker-train promote
+.PHONY: install lint test validate train compare dvc-repro docker-train promote
 
 install:
 	uv sync --extra dev
 	uv run pre-commit install
 
 lint:
-	uv run ruff check src tests
+	uv run ruff check src tests scripts
 
 test:
 	uv run pytest tests/ -v
@@ -13,8 +13,16 @@ test:
 validate:
 	uv run python scripts/validate_env.py
 
+# Trains the SINGLE model named in configs/train.yaml, via `dvc repro`.
+# Use it to iterate on one architecture; use `make compare` for the table.
 train:
 	uv run python scripts/download_dataset.py && uv run dvc repro
+
+# Trains all 5 registered models through `dvc exp run` and prints the
+# comparison. The primary command: the table is only true if all 5 ran.
+compare:
+	uv run python scripts/download_dataset.py
+	uv run python scripts/compare_models.py
 
 dvc-repro:
 	uv run dvc repro
