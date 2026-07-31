@@ -88,13 +88,29 @@ def _ensure_run_exists(client: MlflowClient, run_id: str, tracking_uri: str) -> 
 
 
 def _register_and_promote(client: MlflowClient, run_id: str) -> str:
+    """Registers `run_id`'s model and walks it through Staging to Production.
+
+    `archive_existing_versions` is set on the Production transition so the
+    registry keeps exactly one version in Production: promoting a new
+    architecture archives the previous one instead of leaving both live.
+
+    Args:
+        client: MLflow client pointed at the active tracking URI.
+        run_id: The embedding-based run whose model to register.
+
+    Returns:
+        The new registered version number.
+    """
     model_uri = f"runs:/{run_id}/model"
     version = mlflow.register_model(model_uri, REGISTERED_MODEL_NAME)
     client.transition_model_version_stage(
         REGISTERED_MODEL_NAME, version.version, "Staging"
     )
     client.transition_model_version_stage(
-        REGISTERED_MODEL_NAME, version.version, "Production"
+        REGISTERED_MODEL_NAME,
+        version.version,
+        "Production",
+        archive_existing_versions=True,
     )
     return version.version
 
