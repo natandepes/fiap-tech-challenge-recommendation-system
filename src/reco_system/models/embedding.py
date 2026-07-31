@@ -36,6 +36,27 @@ class _EmbeddingNet(nn.Module):
         self.user_bias = nn.Embedding(num_users, 1)
         self.item_bias = nn.Embedding(num_items, 1)
         self.global_bias = nn.Parameter(torch.zeros(1))
+        self.init_weights()
+
+    def init_weights(self) -> None:
+        """Shrinks the embedding init so the sigmoid does not start saturated.
+
+        `nn.Embedding` defaults to N(0, 1), so with `embedding_dim=32` the
+        dot product starts at std ~5.7 and ~41% of pairs land beyond
+        sigmoid's 0.01/0.99 tails. Paired with `MSELoss`, those pairs
+        contribute a near-zero gradient and the model never leaves its
+        initialization — it scored at the `random` baseline before this.
+        The MLP head (`_EmbeddingMLPNet`) never had the problem: `Linear`
+        inits to +/-1/sqrt(fan_in), which keeps the pre-activation small.
+
+        Named `init_weights` (not `_init_weights`) because
+        `EmbeddingTrainingLoop._reset_net_parameters` re-applies it by name
+        after resetting the submodules to torch's defaults.
+        """
+        nn.init.normal_(self.user_embedding.weight, std=0.01)
+        nn.init.normal_(self.item_embedding.weight, std=0.01)
+        nn.init.zeros_(self.user_bias.weight)
+        nn.init.zeros_(self.item_bias.weight)
 
     def forward(self, user_idx: torch.Tensor, item_idx: torch.Tensor) -> torch.Tensor:
         """Scores each (user, item) pair in [0, 1].

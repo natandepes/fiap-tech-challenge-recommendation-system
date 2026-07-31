@@ -143,15 +143,24 @@ class EmbeddingTrainingLoop(TrainingLoop):
 
         The net is constructed by the caller before this loop ever seeds
         anything, so its initial weights depend on whatever ambient global
-        RNG state existed at construction time. Re-running each module's
+        RNG state existed at construction time. Re-running each submodule's
         own `reset_parameters()` here (after `_seed_everything()` already
         ran) makes the net's initial weights a pure function of `self.seed`,
         which is required for bit-for-bit determinism across runs.
+
+        Resetting submodules restores *torch's* defaults, which would also
+        wipe out any custom initialization the architecture applied in its
+        constructor. So an architecture that needs a non-default init
+        exposes it as an `init_weights()` hook, re-applied here afterwards
+        — that keeps determinism without making custom init impossible.
         """
         for module in self.net.modules():
             reset_fn = getattr(module, "reset_parameters", None)
-            if callable(reset_fn):
+            if module is not self.net and callable(reset_fn):
                 reset_fn()
+        init_fn = getattr(self.net, "init_weights", None)
+        if callable(init_fn):
+            init_fn()
 
     def prepare_data(self) -> None:
         """Resets net weights from the seed, builds DataLoader and Adam."""
