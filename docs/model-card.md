@@ -26,9 +26,18 @@ Hyperparameters (`configs/train.yaml`): `embedding_dim=32`,
 best-validation checkpoint was restored. All three are logged as MLflow
 params on the run.
 
-The previous production model, `EmbeddingMFModel` (dot product + biases,
-registry v1), is retained as a comparison arm and is now **Archived** in
-the registry.
+Registered as `reco-embedding-model`, currently **v4 in Production**; every
+earlier version is **Archived**, since promotion archives whichever version
+was live. `EmbeddingMFModel` (dot product + biases, registry v1) is
+retained as a comparison arm. v2 was the same MLP architecture logged as a
+raw `nn.Module`, superseded once the model was made servable (see
+"Limitations").
+
+The registered artifact is the network wrapped in
+`EmbeddingServingNet`, which adapts the two-argument `forward(user_idx,
+item_idx)` to the single-tensor call MLflow's PyTorch flavor makes when
+serving. Without it the registered model could be loaded and compared but
+not scored.
 
 ## Performance (5 metrics × 5 models)
 
@@ -76,12 +85,14 @@ test set.
 - **Popularity bias**: already well-rated items tend to dominate
   recommendations; items with few ratings in the dataset get limited
   exposure.
-- **Servability**: the artifact in Production is the raw `nn.Module`
-  (via `mlflow.pytorch.log_model`), auditable and comparable through the
-  Registry, but not ready to serve without reconstructing the forward
-  pass (concat → MLP → sigmoid) and reloading the encoders (logged in the
-  same run, under `encoders/`). Real deployment is out of scope (optional
-  bonus).
+- **Serving takes encoded indices, not raw ids**: the artifact in
+  Production is servable as-is — `mlflow.pyfunc.load_model` accepts a
+  `(batch, 2)` payload of `(user_idx, item_idx)` pairs and returns scores
+  in `[0, 1]`, verified to match the local model. What it does *not* do is
+  accept raw MovieLens `userId`/`movieId`: a caller must first map them
+  through the encoders logged under `encoders/` in the same run. Wiring
+  that mapping into an HTTP endpoint is the optional deployment bonus and
+  remains out of scope.
 - **Registry API**: promotion uses `transition_model_version_stage`
   (Staging/Production), an API deprecated since MLflow 2.9 in favor of
   aliases — a deliberate choice to follow the CLAUDE.md/PDF terminology
