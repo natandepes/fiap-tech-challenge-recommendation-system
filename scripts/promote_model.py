@@ -11,12 +11,16 @@ import logging
 import os
 
 import mlflow
-import yaml
 from mlflow.exceptions import MlflowException
 from mlflow.tracking import MlflowClient
 
 from reco_system.config import Settings
 from reco_system.models.factory import NEURAL_MODEL_NAMES
+from reco_system.tracking.leaderboard import (
+    collect_metrics_by_model,
+    format_table,
+    metric_keys_from_config,
+)
 from reco_system.tracking.mlflow_utils import log_artifact, resume_run
 from reco_system.tracking.promotion import compare_models
 
@@ -26,31 +30,6 @@ logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
 REGISTERED_MODEL_NAME = "reco-embedding-model"
-BASELINE_MODEL_NAMES = ["popularity", "random", "svd_nmf"]
-#: Every model the promotion comparison reports on: both embedding-based
-#: architectures plus the scikit-learn baselines. Models with no logged run
-#: are skipped rather than failing the comparison.
-COMPARISON_MODEL_NAMES = [*NEURAL_MODEL_NAMES, *BASELINE_MODEL_NAMES]
-
-
-def _load_evaluate_config() -> dict:
-    """Reads and parses `configs/evaluate.yaml`."""
-    with open("configs/evaluate.yaml") as config_file:
-        return yaml.safe_load(config_file)
-
-
-def _metric_keys(k: int) -> tuple[str, ...]:
-    """Builds the metric-key tuple for the configured ranking cutoff `k`.
-
-    Args:
-        k: The ranking cutoff from `configs/evaluate.yaml`, matching what
-            `evaluate_stage.py` used to compute/log `hr@{k}`/`ndcg@{k}`/
-            `map@{k}`.
-
-    Returns:
-        Tuple `("rmse", "mae", f"hr@{k}", f"ndcg@{k}", f"map@{k}")`.
-    """
-    return ("rmse", "mae", f"hr@{k}", f"ndcg@{k}", f"map@{k}")
 
 
 def _ensure_run_exists(client: MlflowClient, run_id: str, tracking_uri: str) -> None:
@@ -70,10 +49,11 @@ def _ensure_run_exists(client: MlflowClient, run_id: str, tracking_uri: str) -> 
     except MlflowException as error:
         raise RuntimeError(
             f"Run '{run_id}' not found at tracking URI '{tracking_uri}'. "
-            "Pipeline local (`make train`): rode `make promote` sem "
-            "variável extra. Pipeline via Docker (`make docker-train`): "
-            "suba a stack (`docker compose up -d mlflow`) e rode "
-            "RECO_MLFLOW_TRACKING_URI=http://localhost:5000 make promote."
+            "Pipeline local (`make train`/`make compare`): rode `make "
+            "promote` sem variável extra. Pipeline via Docker (`make "
+            "docker-train`): suba a stack (`docker compose up -d mlflow`) "
+            "e rode RECO_MLFLOW_TRACKING_URI=http://localhost:5000 make "
+            "promote."
         ) from error
 
     model_name = run.data.params.get("model_name")
@@ -115,61 +95,20 @@ def _register_and_promote(client: MlflowClient, run_id: str) -> str:
     return version.version
 
 
-def _mlflow_safe_name(metric_name: str) -> str:
-    """Rewrites a metric name to match how `evaluate_stage.py` logged it.
+def _build_comparison() -> dict:
+    """Builds the cross-model comparison from the runs logged in MLflow.
 
-    MLflow metric names may not contain `@` (used in `hr@10`, `ndcg@10`,
-    `map@10`), so `evaluate_stage.py` logs those as `hr_at_10` etc. This
-    mirrors that same rewrite so lookups hit the right MLflow column.
-    """
-    return metric_name.replace("@", "_at_")
-
-
-def _load_run_metrics(
-    model_name: str, metric_keys: tuple[str, ...]
-) -> dict[str, float] | None:
-    """Fetches the most recent run's metrics for a given `model_name`.
-
-    Args:
-        model_name: The `model_name` param to filter runs by (e.g.
-            `"embedding"`, `"popularity"`).
-        metric_keys: Metric keys to fetch, as produced by `_metric_keys(k)`.
+    Called before anything is written to the Registry, so a comparison too
+    thin to be meaningful aborts the promotion instead of producing a
+    `promotion-comparison.json` where the only trained model "wins".
 
     Returns:
-        Dict of metric -> value, or `None` if no matching run exists.
+        The `compare_models` result for every model with a logged run.
+
+    Raises:
+        ValueError: If fewer than two models have a logged run.
     """
-    runs = mlflow.search_runs(
-        experiment_names=["reco-system"],
-        filter_string=f"params.model_name = '{model_name}'",
-        order_by=["start_time DESC"],
-        max_results=1,
-    )
-    if runs.empty:
-        return None
-    row = runs.iloc[0]
-    return {
-        metric: row[f"metrics.{_mlflow_safe_name(metric)}"] for metric in metric_keys
-    }
-
-
-def _collect_metrics_by_model(
-    metric_keys: tuple[str, ...],
-) -> dict[str, dict[str, float]]:
-    """Collects the latest run's metrics for every model in the comparison.
-
-    Args:
-        metric_keys: Metric keys to fetch, as produced by `_metric_keys(k)`.
-
-    Returns:
-        Mapping of model_name -> metric dict, for every model that has a
-        logged run.
-    """
-    metrics_by_model = {}
-    for model_name in COMPARISON_MODEL_NAMES:
-        model_metrics = _load_run_metrics(model_name, metric_keys)
-        if model_metrics is not None:
-            metrics_by_model[model_name] = model_metrics
-    return metrics_by_model
+    return compare_models(collect_metrics_by_model(metric_keys_from_config()))
 
 
 def _write_comparison(run_id: str, comparison: dict) -> None:
@@ -190,13 +129,12 @@ def main() -> None:
 
     run_id = (settings.models_dir / "mlflow_run_id.txt").read_text().strip()
     _ensure_run_exists(client, run_id, settings.mlflow_tracking_uri)
+    comparison = _build_comparison()
 
     version = _register_and_promote(client, run_id)
     logger.info("Promoted %s v%s to Production", REGISTERED_MODEL_NAME, version)
 
-    metric_keys = _metric_keys(_load_evaluate_config()["k"])
-    comparison = compare_models(_collect_metrics_by_model(metric_keys))
-    logger.info("Promotion comparison: %s", comparison)
+    logger.info("Promotion comparison:\n%s", format_table(comparison))
     _write_comparison(run_id, comparison)
 
 
