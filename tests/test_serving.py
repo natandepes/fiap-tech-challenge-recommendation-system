@@ -7,8 +7,9 @@ import pytest
 import torch
 from mlflow.models import infer_signature
 
-from reco_system.models.baselines import NMFModel, PopularityModel, RandomModel
+from reco_system.models.baselines import NMFModel, PopularityModel
 from reco_system.models.embedding import EmbeddingMFModel, EmbeddingMLPModel
+from reco_system.models.factory import NEURAL_MODEL_NAMES, SERVABLE_MODEL_NAMES
 from reco_system.models.serving import BaselineServingModel, EmbeddingServingNet
 
 
@@ -52,26 +53,35 @@ def test_serving_net_rejects_a_malformed_payload(fitted_model, bad) -> None:
         EmbeddingServingNet(fitted_model.net)(bad)
 
 
-@pytest.fixture(params=[PopularityModel, RandomModel, NMFModel])
+@pytest.fixture(params=[PopularityModel, NMFModel])
 def fitted_baseline(request):
-    """A fitted instance of each scikit-learn baseline."""
+    """A fitted instance of each *servable* baseline.
+
+    `RandomModel` is absent by design: it is excluded from
+    `SERVABLE_MODEL_NAMES`, so no adapter ever wraps it.
+    """
     rng = np.random.default_rng(42)
     user_ids = rng.integers(0, 10, 40)
     item_ids = rng.integers(0, 8, 40)
     return request.param().fit(user_ids, item_ids, rng.random(40))
 
 
+def test_only_deterministic_models_are_servable() -> None:
+    # A served model has to be able to reproduce its own logged metrics,
+    # which `RandomModel` cannot: its RNG advances on every call.
+    assert "random" not in SERVABLE_MODEL_NAMES
+    assert set(NEURAL_MODEL_NAMES) <= set(SERVABLE_MODEL_NAMES)
+
+
 def test_baseline_serving_model_matches_the_wrapped_model(fitted_baseline) -> None:
     user_ids, item_ids = np.array([1, 2, 3]), np.array([4, 5, 6])
     pairs = np.stack([user_ids, item_ids], axis=1)
-    # `RandomModel` advances its RNG on every call, so the reference has to
-    # be taken from the same generator state the adapter will consume.
-    served = BaselineServingModel(fitted_baseline).predict(None, pairs)
-    expected = fitted_baseline.predict(user_ids, item_ids)
 
-    if not isinstance(fitted_baseline, RandomModel):
-        np.testing.assert_allclose(served, expected, rtol=1e-6)
-    assert served.shape == (3,)
+    served = BaselineServingModel(fitted_baseline).predict(None, pairs)
+
+    np.testing.assert_allclose(
+        served, fitted_baseline.predict(user_ids, item_ids), rtol=1e-6
+    )
 
 
 def test_baseline_serving_model_accepts_the_float_payload_mlflow_sends(

@@ -11,6 +11,14 @@ from reco_system.models.embedding import EmbeddingMFModel, EmbeddingMLPModel
 #: scikit-learn baselines get neither.
 NEURAL_MODEL_NAMES = ("embedding", "embedding_mlp")
 
+#: Model names logged to MLflow with a serving flavor, so their metrics can
+#: be reproduced from the run alone. `random` is the one model left out: it
+#: draws from an RNG that advances on every call, so a served copy cannot
+#: reproduce its own numbers — and it does not need to, since its HR@10 is
+#: analytically ~1/(1 + n_negatives) * k. It exists to show the metrics
+#: discriminate, not as a candidate worth preserving as an artifact.
+SERVABLE_MODEL_NAMES = ("popularity", "svd_nmf", *NEURAL_MODEL_NAMES)
+
 
 class ModelFactory:
     """Creates RecommenderModel instances from a string name.

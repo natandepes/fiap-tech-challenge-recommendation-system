@@ -17,6 +17,7 @@ from mlflow.models import infer_signature
 from reco_system.config import Settings
 from reco_system.models.factory import (
     NEURAL_MODEL_NAMES,
+    SERVABLE_MODEL_NAMES,
     ModelFactory,
     build_model_kwargs,
 )
@@ -165,12 +166,12 @@ def _scoring_example(model, train_user_ids, train_item_ids) -> tuple:
 
 
 def _log_baseline_run(model, train_user_ids, train_item_ids) -> None:
-    """Logs a fitted baseline as a `pyfunc` model.
+    """Logs a fitted baseline in `SERVABLE_MODEL_NAMES` as a `pyfunc` model.
 
-    The baselines have no MLflow flavor of their own, so without this they
-    reach the tracking server as a bare `model.pkl` artifact: recoverable
-    only with the `reco_system` package on hand, and with no recorded
-    signature or environment. `pyfunc` makes each baseline's metrics
+    These baselines have no MLflow flavor of their own, so without this
+    they reach the tracking server as a bare `model.pkl` artifact:
+    recoverable only with the `reco_system` package on hand, and with no
+    recorded signature or environment. `pyfunc` makes each one's metrics
     reproducible from the run alone.
 
     Args:
@@ -319,7 +320,7 @@ def _log_run(
     log_artifact(encoders_path, artifact_path="encoders")
     if model_name in NEURAL_MODEL_NAMES:
         _log_embedding_run(model, *train_data[:2])
-    else:
+    elif model_name in SERVABLE_MODEL_NAMES:
         _log_baseline_run(model, *train_data[:2])
     (settings.models_dir / "mlflow_run_id.txt").write_text(run_id)
     return run_id
