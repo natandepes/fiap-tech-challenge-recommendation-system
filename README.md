@@ -12,8 +12,11 @@ make lint
 make test
 ```
 
-Requires [uv](https://docs.astral.sh/uv/) installed; the Python version
-(>=3.12) is managed automatically by `uv`.
+Requires [uv](https://docs.astral.sh/uv/) and `make`; the Python version
+(>=3.12) is managed automatically by `uv`. On a minimal Debian/Ubuntu (or
+WSL) install, `make` may be absent — `sudo apt install make` first, or
+run the underlying `uv` commands directly (see the `Makefile`, which is
+short and readable).
 
 ## Configuration
 
@@ -54,7 +57,10 @@ Results:
 - `dvc metrics show` — metrics from the last run (`metrics.json`: `rmse`,
   `mae`, `hr@10`, `ndcg@10`, `map@10` — see `docs/model-card.md` for the
   full reading and the comparison across the 4 models).
-- `uv run mlflow ui` — opens the local MLflow UI (tracking store at `./mlruns`).
+- `MLFLOW_ALLOW_FILE_STORE=true uv run mlflow ui` — opens the local MLflow
+  UI (tracking store at `./mlruns`). The env var is required: MLflow 3.x
+  refuses a filesystem tracking backend without it. The pipeline scripts
+  set it themselves; only the UI needs it passed explicitly.
 
 After any `dvc repro`, commit `dvc.lock` — this is what guarantees that
 someone else cloning the repo can audit/reproduce the same pipeline without
