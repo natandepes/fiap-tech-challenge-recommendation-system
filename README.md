@@ -151,7 +151,7 @@ from epoch 6):
 | random | 1.8331 | 1.4924 | 0.0967 | 0.0434 | 0.0275 |
 | svd_nmf | 2.6676 | 2.4418 | **0.7582** | **0.5436** | **0.4763** |
 | **embedding** | **0.8646** | **0.6656** | 0.5144 | 0.3236 | 0.2648 |
-| embedding_mlp | 0.9168 | 0.7013 | 0.2989 | 0.1513 | 0.1068 |
+| embedding_mlp | 0.9169 | 0.7014 | 0.2984 | 0.1510 | 0.1067 |
 
 Two results worth reading carefully rather than at face value:
 

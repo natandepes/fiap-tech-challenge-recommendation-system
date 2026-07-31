@@ -35,7 +35,7 @@ params on the run. The MLP arm stops too (`best_epoch=10`,
 `epochs_ran=16`), so the mechanism is demonstrable on both architectures
 rather than merely present in the code.
 
-Registered as `reco-embedding-model`, **v1 in Production**. Promotion
+Registered as `reco-embedding-model`, **v5 in Production**. Promotion
 archives whichever version was live, so exactly one version is in
 Production at any time.
 
@@ -53,7 +53,7 @@ not scored.
 | random | 1.8331 | 1.4924 | 0.0967 | 0.0434 | 0.0275 |
 | svd_nmf | 2.6676 | 2.4418 | **0.7582** | **0.5436** | **0.4763** |
 | **embedding** | **0.8646** | **0.6656** | 0.5144 | 0.3236 | 0.2648 |
-| embedding_mlp | 0.9168 | 0.7013 | 0.2989 | 0.1513 | 0.1068 |
+| embedding_mlp | 0.9169 | 0.7014 | 0.2984 | 0.1510 | 0.1067 |
 
 `embedding` wins RMSE/MAE outright, against every baseline and against the
 MLP arm. On ranking it is effectively tied with `popularity` — marginally
@@ -68,7 +68,7 @@ here**, and it ranks about as well as knowing which films are popular.
 computation — not on the normalized `[0,1]` scale used internally during
 training. Direct comparison with the published reference RMSE for
 MovieLens (≈0.87) is only valid on this scale — and on that scale
-`embedding`'s 0.8646 sits at the reference, with the MLP arm's 0.9168 a
+`embedding`'s 0.8646 sits at the reference, with the MLP arm's 0.9169 a
 few hundredths behind.
 
 Under the evaluation protocol adopted (negative sampling, 1 relevant item
@@ -142,7 +142,7 @@ serving path — routing between the two models is out of scope here.
 (`winner_per_metric`, `docs/promotion-comparison.json`):
 
 - **RMSE/MAE**: `embedding` won (0.8646/0.6656, versus 0.9735/0.7568 for
-  `popularity` and 0.9168/0.7013 for the MLP arm). This is the meaningful
+  `popularity` and 0.9169/0.7014 for the MLP arm). This is the meaningful
   win: the popularity baseline is hard to beat on squared error precisely
   because predicting near the global mean is a strong strategy on a small
   sparse dataset — and it does so *without personalizing at all*. A
