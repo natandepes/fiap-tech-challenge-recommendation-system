@@ -161,8 +161,12 @@ def _log_and_save(metrics: dict[str, float], eval_config: dict, run_id: str) -> 
         eval_config: Parsed `configs/evaluate.yaml`, logged as run params.
         run_id: The training run's MLflow `run_id` to resume and log into.
     """
+    # The trailing newline is not cosmetic: pre-commit's `end-of-file-fixer`
+    # appends one at commit time, and a file DVC hashed without it would be
+    # committed already out of sync with `dvc.lock`.
     with open(METRICS_PATH, "w") as metrics_file:
         json.dump(metrics, metrics_file, indent=2)
+        metrics_file.write("\n")
 
     mlflow_metrics = {_mlflow_safe_name(name): value for name, value in metrics.items()}
     with resume_run(run_id):

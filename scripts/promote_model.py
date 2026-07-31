@@ -141,7 +141,7 @@ def _write_comparison(run_id: str, comparison: dict) -> None:
         Settings().models_dir.parent / "docs" / "promotion-comparison.json"
     )
     comparison_path.parent.mkdir(parents=True, exist_ok=True)
-    comparison_path.write_text(json.dumps(comparison, indent=2))
+    comparison_path.write_text(json.dumps(comparison, indent=2) + "\n")
     with resume_run(run_id):
         log_artifact(comparison_path)
 
