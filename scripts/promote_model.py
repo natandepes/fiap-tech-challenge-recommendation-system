@@ -26,7 +26,9 @@ from reco_system.tracking.promotion import compare_models
 
 os.environ.setdefault("MLFLOW_ALLOW_FILE_STORE", "true")
 
-logging.basicConfig(level=logging.INFO)
+# `format` drops the "INFO:__main__:" prefix, which otherwise lands on
+# the first line of the comparison table and breaks its alignment.
+logging.basicConfig(level=logging.INFO, format="%(message)s")
 logger = logging.getLogger(__name__)
 
 REGISTERED_MODEL_NAME = "reco-embedding-model"

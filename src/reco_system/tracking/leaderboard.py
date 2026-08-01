@@ -113,8 +113,18 @@ def _format_cell(value: float, is_winner: bool) -> str:
     return f"**{text}**" if is_winner else text
 
 
+def _pad(cell: str, width: int, is_first_column: bool) -> str:
+    """Pads one cell to `width`: model names left, metric values right."""
+    return cell.ljust(width) if is_first_column else cell.rjust(width)
+
+
 def format_table(comparison: dict) -> str:
     """Renders a `compare_models` result as a Markdown table.
+
+    Columns are padded to a common width so the table is readable as plain
+    text in a terminal, which is where all three CLI scripts show it. The
+    padding is whitespace only, so the result stays valid Markdown and can
+    still be pasted into the README or the Model Card.
 
     Args:
         comparison: The dict returned by
@@ -122,16 +132,27 @@ def format_table(comparison: dict) -> str:
 
     Returns:
         A Markdown table, one row per model, with the winning value of
-        each metric in bold.
+        each metric in bold and every column aligned.
     """
     models = comparison["models"]
     winners = comparison["winner_per_metric"]
     columns = list(next(iter(models.values())))
-    rows = [
-        "| Model | " + " | ".join(columns) + " |",
-        "|---" * (len(columns) + 1) + "|",
+
+    header = ["Model", *columns]
+    body = [
+        [name, *[_format_cell(values[key], winners[key] == name) for key in columns]]
+        for name, values in models.items()
     ]
-    for name, values in models.items():
-        cells = [_format_cell(values[key], winners[key] == name) for key in columns]
-        rows.append(f"| {name} | " + " | ".join(cells) + " |")
+    widths = [max(len(row[i]) for row in [header, *body]) for i in range(len(header))]
+
+    rows = [
+        "| "
+        + " | ".join(_pad(c, widths[i], i == 0) for i, c in enumerate(header))
+        + " |",
+        "|" + "|".join("-" * (width + 2) for width in widths) + "|",
+    ]
+    rows.extend(
+        "| " + " | ".join(_pad(c, widths[i], i == 0) for i, c in enumerate(row)) + " |"
+        for row in body
+    )
     return "\n".join(rows)

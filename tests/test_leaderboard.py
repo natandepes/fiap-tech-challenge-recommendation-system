@@ -46,7 +46,23 @@ def test_format_table_bolds_the_winner_of_each_column() -> None:
 
     table = format_table(comparison)
 
+    # Columns are padded to a common width: model names left-aligned,
+    # metric values right-aligned under headers narrower than the cells.
     lines = table.splitlines()
-    assert lines[0] == "| Model | rmse | hr@10 |"
-    assert lines[2] == "| popularity | 1.0000 | 0.1000 |"
-    assert lines[3] == "| embedding | **0.9000** | **0.4000** |"
+    assert lines[0] == "| Model      |       rmse |      hr@10 |"
+    assert lines[2] == "| popularity |     1.0000 |     0.1000 |"
+    assert lines[3] == "| embedding  | **0.9000** | **0.4000** |"
+
+
+def test_format_table_lines_are_all_the_same_width() -> None:
+    """The alignment is the point, so it is asserted rather than eyeballed."""
+    comparison = compare_models(
+        {
+            "popularity": {"rmse": 1.0, "hr@10": 0.1},
+            "embedding_mlp": {"rmse": 0.9, "hr@10": 0.4},
+        }
+    )
+
+    lines = format_table(comparison).splitlines()
+
+    assert len({len(line) for line in lines}) == 1
